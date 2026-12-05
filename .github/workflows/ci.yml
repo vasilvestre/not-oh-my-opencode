@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # check.mjs is the whole test suite for this repository: no personal
+      # paths, every agent described, every skill valid, installer safety.
+      - run: node check.mjs
+
+      # Each plugin tests itself. A plugin with devDependencies installs them
+      # first; every other plugin runs with no install, by design.
+      - name: Test the plugins
+        run: |
+          set -e
+          for dir in plugins/*/; do
+            [ -f "$dir/package.json" ] || continue
+            has_test=$(node -p "require('./$dir/package.json').scripts?.test ? 1 : 0")
+            [ "$has_test" = "1" ] || continue
+            echo "::group::$dir"
+            if [ -f "$dir/package-lock.json" ]; then
+              (cd "$dir" && npm ci --no-audit --no-fund)
+            fi
+            (cd "$dir" && npm test)
+            echo "::endgroup::"
+          done

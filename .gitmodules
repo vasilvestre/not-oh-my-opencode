@@ -28,3 +28,6 @@
 [submodule "plugins/opencode-background-resumer"]
 	path = plugins/opencode-background-resumer
 	url = https://github.com/vasilvestre/opencode-background-resumer.git
+[submodule "plugins/opencode-agent-presets"]
+	path = plugins/opencode-agent-presets
+	url = https://github.com/vasilvestre/opencode-agent-presets.git
