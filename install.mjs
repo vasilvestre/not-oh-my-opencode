@@ -36,8 +36,12 @@ const plugins = fs
     const name = e.name
     const dir = path.join(ROOT, 'plugins', name)
     const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'))
-    return { name, dir, pkg }
+    return { name, dir, pkg, deprecated: name === 'opencode-background-resumer' }
   })
+
+// OpenCode v2.4+ delivers background results natively. Keep the legacy resumer
+// out of the default install.
+const defaultPlugins = plugins.filter((p) => !p.deprecated)
 
 // Skills are not installed here: the skills.sh CLI owns them, so one command
 // keeps them current on every machine and every agent. See skills/README.md.
@@ -85,9 +89,13 @@ const ask = async (question) => /^y/i.test((await rl.question(question)).trim())
 async function pick(label, items) {
   const chosen = []
   for (const [i, item] of items.entries()) {
-    console.log(`\n${label} ${i + 1}/${items.length}: ${item.name ?? item.file}`)
+    const status = item.deprecated ? ' [deprecated]' : ''
+    console.log(`\n${label} ${i + 1}/${items.length}: ${item.name ?? item.file}${status}`)
     if (item.description) console.log(`  ${item.description}`)
     if (item.mode) console.log(`  mode: ${item.mode}`)
+    if (item.deprecated) {
+      console.log('  OpenCode v2.4+ resumes the parent natively. Use only on older versions.')
+    }
     if (await ask('  Install? [y/N] ')) chosen.push(item)
   }
   return chosen
@@ -151,7 +159,7 @@ async function copyMarkdown(item) {
   return `copied ${item.file}`
 }
 
-let selected = plugins
+let selected = defaultPlugins
 
 if (interactive) {
   const chosenPlugins = await pick('Plugin', plugins)
@@ -166,7 +174,7 @@ if (interactive) {
   console.log(`\n${summary.length} selected: ${summary.join(', ')}`)
 } else {
   if (!dryRun) fs.mkdirSync(pluginsDir, { recursive: true })
-  for (const p of plugins) {
+  for (const p of defaultPlugins) {
     const link = path.join(pluginsDir, p.name)
     if (!dryRun) fs.rmSync(link, { force: true, recursive: true })
     if (!dryRun) fs.symlinkSync(p.dir, link, 'dir')

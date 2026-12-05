@@ -94,6 +94,15 @@ const piped = spawnSync(process.execPath, [path.join(ROOT, 'install.mjs'), '--in
 assert.equal(piped.status, 1, '--interactive accepted a piped stdin')
 assert.match(piped.stderr, /needs a terminal/)
 
+// OpenCode v2.4+ delivers background results natively. The legacy resumer must
+// stay out of the default install.
+const dryRun = spawnSync(process.execPath, [path.join(ROOT, 'install.mjs'), '--dry-run'], {
+  encoding: 'utf8',
+})
+assert.equal(dryRun.status, 0, 'default install dry-run failed')
+assert.match(dryRun.stdout, /would link .*opencode-plain-style/)
+assert.doesNotMatch(dryRun.stdout, /opencode-background-resumer/)
+
 console.log(
   `check: ${files.length} files clean, ${agents.length} agents described, ${skillNames.length} skills valid`,
 )
