@@ -1,6 +1,6 @@
 # instructions
 
-Five rule files. OpenCode loads them into every session and keeps them in the
+Six rule files. OpenCode loads them into every session and keeps them in the
 system prompt, unlike a command, which runs once.
 
 ## Install
@@ -17,7 +17,8 @@ cp instructions/[!R]*.md ~/.config/opencode/instructions/
     "./instructions/secrets-and-verification.md",
     "./instructions/remote-ssh.md",
     "./instructions/workspace-hygiene.md",
-    "./instructions/tool-routing.md"
+    "./instructions/tool-routing.md",
+    "./instructions/measuring.md"
   ]
 }
 ```
@@ -34,10 +35,11 @@ A file that is copied but not listed does nothing.
 | `git-workflow.md` | Conventional Commits, semantic versioning, branch names |
 | `atlassian-mcp.md` | Read Jira and Confluence freely, write only after approval |
 | `tool-routing.md` | Use `gh` for GitHub, the read tool for files, a workdir instead of `cd` |
+| `measuring.md` | Measure cost and speed with `ccusage` and `hyperfine`, never assert them |
 
 ## Which ones to load
 
-`install.mjs` prints the first four. `git-workflow.md` and `atlassian-mcp.md`
+`install.mjs` prints the first five. `git-workflow.md` and `atlassian-mcp.md`
 apply only to some projects, so load them yourself:
 
 - `git-workflow.md` when the project publishes versions.

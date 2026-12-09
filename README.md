@@ -37,7 +37,7 @@ Each is an npm package you add to `plugins` in `opencode.jsonc`.
 | [`@vasilvestre/opencode-agent-presets`](https://github.com/vasilvestre/opencode-agent-presets) | Per-agent model presets from one JSON file, switched with `/preset` | unpublished |
 | [`@vasilvestre/opencode-lsp-suggest`](https://github.com/vasilvestre/opencode-lsp-suggest) | Tells the agent when a language server is missing, quiet when OpenCode already runs one | published |
 | [`@vasilvestre/opencode-lsp`](https://github.com/vasilvestre/opencode-lsp) | PHP, Twig, Python, Rust and Go diagnostics, plus PHP definition, references and hover, from real language servers | published |
-| [`@vasilvestre/opencode-shell-guard`](https://github.com/vasilvestre/opencode-shell-guard) | Rewrites shell commands through rtk and stops a command repeated four times | published |
+| [`@vasilvestre/opencode-shell-guard`](https://github.com/vasilvestre/opencode-shell-guard) | Rewrites `grep` to `rg`, refuses `sed -i`, moves `cd` to the cwd, stops a command repeated four times | published |
 | [`@vasilvestre/opencode-mcp-lazy`](https://github.com/vasilvestre/opencode-mcp-lazy) | Keeps heavy MCP servers disconnected until the model asks for one | published |
 
 ### Agents, commands, instructions, skills
@@ -47,7 +47,7 @@ These are files, not packages. OpenCode reads them from your config directory, s
 ```
 agents/        12 agents (orchestrator, explore, librarian, reviewer, ...)
 commands/      6 slash commands
-instructions/  5 instruction files (secrets, remote SSH, workspace hygiene, Atlassian, git)
+instructions/  6 instruction files (secrets, remote SSH, workspace hygiene, Atlassian, git, measuring)
 skills/        6 skills, each a directory with a SKILL.md
 ```
 
@@ -149,7 +149,8 @@ Then reference the instruction files in `opencode.jsonc`:
     "./instructions/secrets-and-verification.md",
     "./instructions/remote-ssh.md",
     "./instructions/workspace-hygiene.md",
-    "./instructions/tool-routing.md"
+    "./instructions/tool-routing.md",
+    "./instructions/measuring.md"
   ]
 }
 ```

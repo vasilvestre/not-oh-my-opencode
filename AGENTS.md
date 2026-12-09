@@ -5,7 +5,7 @@
 
 ## OVERVIEW
 
-A showcase of OpenCode v2 bricks: 12 agents, 6 commands, 5 instruction files,
+A showcase of OpenCode v2 bricks: 12 agents, 6 commands, 6 instruction files,
 6 skills, and 6 plugins kept as Git submodules. It holds the files that cannot
 ship as npm packages, links the packages that can, and points at them.
 
@@ -15,7 +15,7 @@ ship as npm packages, links the packages that can, and points at them.
 .
 ├── agents/            12 agents, plain Markdown with YAML frontmatter
 ├── commands/          6 slash commands
-├── instructions/      5 rule files, loaded through opencode.jsonc
+├── instructions/      6 rule files, loaded through opencode.jsonc
 ├── skills/            6 skills, one directory each, installed by the skills.sh CLI
 ├── site/              one generated page, published on GitHub Pages
 ├── plugins/           6 Git submodules, one per published npm package
