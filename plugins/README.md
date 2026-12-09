@@ -36,8 +36,8 @@ opencode plugin add @vasilvestre/opencode-plain-style
 | `opencode-agent-presets` | `@vasilvestre/opencode-agent-presets` | 0.1.0 | Per-agent model presets from one JSON file, switched with `/preset` |
 | `opencode-lsp-suggest` | `@vasilvestre/opencode-lsp-suggest` | 0.1.0 | Suggests installing a missing language server, quiet when OpenCode runs one |
 | `opencode-lsp` | `@vasilvestre/opencode-lsp` | 0.3.1 | PHP, Python, Rust and Go diagnostics, plus PHP definition, references, hover and Twig, from real language servers |
-| `opencode-shell-guard` | `@vasilvestre/opencode-shell-guard` | 1.0.0 | Rewrites shell commands through rtk and stops a repeated command |
-| `opencode-mcp-lazy` | `@vasilvestre/opencode-mcp-lazy` | 1.0.0 | Keeps heavy MCP servers disconnected until the model asks for one |
+| `opencode-shell-guard` | `@vasilvestre/opencode-shell-guard` | 1.0.1 | Rewrites shell commands through rtk and stops a repeated command |
+| `opencode-mcp-lazy` | `@vasilvestre/opencode-mcp-lazy` | 1.0.1 | Keeps heavy MCP servers disconnected until the model asks for one |
 
 The default installer excludes `opencode-background-resumer`. OpenCode v2.4+ delivers background results natively. Choose it with `--interactive` if you run an older version.
 
