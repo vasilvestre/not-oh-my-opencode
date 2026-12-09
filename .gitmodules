@@ -31,3 +31,9 @@
 [submodule "plugins/opencode-agent-presets"]
 	path = plugins/opencode-agent-presets
 	url = https://github.com/vasilvestre/opencode-agent-presets.git
+[submodule "plugins/opencode-shell-guard"]
+	path = plugins/opencode-shell-guard
+	url = git@github.com:vasilvestre/opencode-shell-guard.git
+[submodule "plugins/opencode-mcp-lazy"]
+	path = plugins/opencode-mcp-lazy
+	url = git@github.com:vasilvestre/opencode-mcp-lazy.git
