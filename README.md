@@ -35,8 +35,10 @@ Each is an npm package you add to `plugins` in `opencode.jsonc`.
 | [`@vasilvestre/opencode-background-resumer`](https://github.com/vasilvestre/opencode-background-resumer) | Legacy background-subagent resumer for OpenCode older than v2.4 | deprecated on v2.4+ |
 | [`@vasilvestre/opencode-provider-tuning`](https://github.com/vasilvestre/opencode-provider-tuning) | Longer wait on a rate limit, capped auxiliary tokens, optional local titles | published |
 | [`@vasilvestre/opencode-agent-presets`](https://github.com/vasilvestre/opencode-agent-presets) | Per-agent model presets from one JSON file, switched with `/preset` | unpublished |
-| [`@vasilvestre/opencode-lsp-suggest`](https://github.com/vasilvestre/opencode-lsp-suggest) | Tells the agent when a language server is missing, quiet when OpenCode already runs one | unpublished |
-| [`@vasilvestre/opencode-php-lsp`](https://github.com/vasilvestre/opencode-php-lsp) | PHP and Twig diagnostics, definition, references and hover, from intelephense and Symfony Language Tools | published |
+| [`@vasilvestre/opencode-lsp-suggest`](https://github.com/vasilvestre/opencode-lsp-suggest) | Tells the agent when a language server is missing, quiet when OpenCode already runs one | published |
+| [`@vasilvestre/opencode-lsp`](https://github.com/vasilvestre/opencode-lsp) | PHP, Twig, Python, Rust and Go diagnostics, plus PHP definition, references and hover, from real language servers | published |
+| [`@vasilvestre/opencode-shell-guard`](https://github.com/vasilvestre/opencode-shell-guard) | Rewrites shell commands through rtk and stops a command repeated four times | published |
+| [`@vasilvestre/opencode-mcp-lazy`](https://github.com/vasilvestre/opencode-mcp-lazy) | Keeps heavy MCP servers disconnected until the model asks for one | published |
 
 ### Agents, commands, instructions, skills
 
@@ -123,7 +125,7 @@ instructions into your OpenCode config directory. Copy only what you want.
 mkdir -p ~/.config/opencode/{agents,commands,instructions}
 cp agents/[!R]*.md ~/.config/opencode/agents/
 cp commands/[!R]*.md ~/.config/opencode/commands/
-cp instructions/*.md ~/.config/opencode/instructions/
+cp instructions/[!R]*.md ~/.config/opencode/instructions/
 ```
 
 Each folder has its own README with the details:
@@ -146,7 +148,8 @@ Then reference the instruction files in `opencode.jsonc`:
   "instructions": [
     "./instructions/secrets-and-verification.md",
     "./instructions/remote-ssh.md",
-    "./instructions/workspace-hygiene.md"
+    "./instructions/workspace-hygiene.md",
+    "./instructions/tool-routing.md"
   ]
 }
 ```
@@ -175,6 +178,7 @@ Pin only what you need. Every pinned model is one more line that goes stale when
 | Agent | Role |
 | --- | --- |
 | `orchestrator` | Primary agent. Classifies intent, delegates, never codes directly |
+| `orchestrator-light` | Same routing rules with a shorter prompt |
 | `preplanner` | Surfaces hidden intent and ambiguities before planning |
 | `planner` | Breaks work into tasks |
 | `executor` | Completes a delegated task without re-delegating |

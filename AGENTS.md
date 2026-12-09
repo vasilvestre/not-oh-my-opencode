@@ -121,8 +121,9 @@ is the whole test suite.
 - `plugins/opencode-hashline-edit/dist/` is build output committed in the
   submodule. Do not edit it; rebuild it.
 - OpenCode v2 runs no language server: it drops the `lsp` config key and
-  exposes no `lsp_*` tool. `plugins/opencode-php-lsp/` supplies PHP and Twig
-  tools, and `plugins/opencode-lsp-suggest/` warns when a server is missing.
+  exposes no `lsp_*` tool. `plugins/opencode-lsp/` supplies PHP, Twig, Python,
+  Rust and Go diagnostics plus PHP definition, references and hover, and
+  `plugins/opencode-lsp-suggest/` warns when a server is missing.
 - Each folder has a `README.md` with its install step. `install.mjs` lists
   only directories under `plugins/`, and `check.mjs` skips `agents/README.md`,
   because a README is not a plugin nor an agent.

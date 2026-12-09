@@ -8,6 +8,7 @@
     "./instructions/secrets-and-verification.md",
     "./instructions/remote-ssh.md",
     "./instructions/workspace-hygiene.md",
+    "./instructions/tool-routing.md",
     "./instructions/git-workflow.md"
   ],
   "plugins": [
@@ -16,7 +17,13 @@
     "@vasilvestre/opencode-comment-checker",
     "@vasilvestre/opencode-tool-guard",
     "@vasilvestre/opencode-todo-enforcer",
-    "@vasilvestre/opencode-provider-tuning"
+    "@vasilvestre/opencode-provider-tuning",
+    "@vasilvestre/opencode-lsp",
+    "@vasilvestre/opencode-shell-guard",
+    {
+      "package": "@vasilvestre/opencode-mcp-lazy",
+      "options": { "defer": "all" }
+    }
   ],
   "permissions": [
     { "action": "shell", "resource": "*", "effect": "allow" },

@@ -1,6 +1,6 @@
 # plugins
 
-Ten Git submodules, one per published npm package. The code lives in its own
+Thirteen Git submodules, one per plugin. The code lives in its own
 repository. This folder only points at it.
 
 ## Install
@@ -26,14 +26,14 @@ opencode plugin add @vasilvestre/opencode-plain-style
 | Folder | Package | Version | What it does |
 | --- | --- | --- | --- |
 | `opencode-plain-style` | `@vasilvestre/opencode-plain-style` | 1.3.1 | Injects a plain-language rulebook into every system prompt |
-| `opencode-dream-memory` | `@vasilvestre/opencode-dream-memory` | 0.3.1 | Injects memory that survives compaction |
-| `opencode-comment-checker` | `@vasilvestre/opencode-comment-checker` | 1.0.1 | Flags comments that add nothing after an edit |
+| `opencode-dream-memory` | `@vasilvestre/opencode-dream-memory` | 0.4.0 | Injects memory that survives compaction |
+| `opencode-comment-checker` | `@vasilvestre/opencode-comment-checker` | 1.0.2 | Flags comments that add nothing after an edit |
 | `opencode-hashline-edit` | `@vasilvestre/opencode-hashline-edit` | 1.1.9 | `LINE#ID` anchors that reject stale edits |
-| `opencode-tool-guard` | `@vasilvestre/opencode-tool-guard` | 1.0.0 | Escalates a dangerous shell command from allow to ask |
-| `opencode-todo-enforcer` | `@vasilvestre/opencode-todo-enforcer` | 1.0.0 | Resumes an idle session while its todos are open |
+| `opencode-tool-guard` | `@vasilvestre/opencode-tool-guard` | 1.0.1 | Escalates a dangerous shell command from allow to ask |
+| `opencode-todo-enforcer` | `@vasilvestre/opencode-todo-enforcer` | 1.0.3 | Resumes an idle session while its todos are open |
 | `opencode-background-resumer` | `@vasilvestre/opencode-background-resumer` | 0.1.2 | Legacy background-subagent resumer, deprecated on OpenCode v2.4+ |
-| `opencode-provider-tuning` | `@vasilvestre/opencode-provider-tuning` | 0.1.0 | Retry backoff, auxiliary token cap, local titles |
-| `opencode-agent-presets` | `@vasilvestre/opencode-agent-presets` | 0.1.0 | Per-agent model presets from one JSON file, switched with `/preset` |
+| `opencode-provider-tuning` | `@vasilvestre/opencode-provider-tuning` | 0.1.1 | Retry backoff, auxiliary token cap, local titles |
+| `opencode-agent-presets` | `@vasilvestre/opencode-agent-presets` | 0.1.0, unpublished | Per-agent model presets from one JSON file, switched with `/preset` |
 | `opencode-lsp-suggest` | `@vasilvestre/opencode-lsp-suggest` | 0.1.0 | Suggests installing a missing language server, quiet when OpenCode runs one |
 | `opencode-lsp` | `@vasilvestre/opencode-lsp` | 0.3.1 | PHP, Python, Rust and Go diagnostics, plus PHP definition, references, hover and Twig, from real language servers |
 | `opencode-shell-guard` | `@vasilvestre/opencode-shell-guard` | 1.0.1 | Rewrites shell commands through rtk and stops a repeated command |

@@ -103,6 +103,26 @@ assert.equal(dryRun.status, 0, 'default install dry-run failed')
 assert.match(dryRun.stdout, /would link .*opencode-plain-style/)
 assert.doesNotMatch(dryRun.stdout, /opencode-background-resumer/)
 
+// The version table in plugins/README.md drifts as soon as a submodule
+// releases, and nothing else notices. Compare it with each package.json.
+const pluginRows = fs
+  .readFileSync(path.join(ROOT, 'plugins/README.md'), 'utf8')
+  .split('\n')
+  .filter((line) => line.startsWith('| `opencode-'))
+  .map((line) => line.split('|').map((cell) => cell.trim()))
+
+const gitmodules = fs.readFileSync(path.join(ROOT, '.gitmodules'), 'utf8')
+const submodules = [...gitmodules.matchAll(/^\[submodule /gm)].length
+assert.equal(pluginRows.length, submodules, 'plugins/README.md lists a different number of plugins than .gitmodules')
+
+for (const [, folderCell, packageCell, versionCell] of pluginRows) {
+  const folder = folderCell.replaceAll('`', '')
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugins', folder, 'package.json'), 'utf8'))
+  assert.equal(packageCell.replaceAll('`', ''), pkg.name, `${folder}: README names ${packageCell}, package.json names ${pkg.name}`)
+  assert.ok(versionCell.startsWith(pkg.version), `${folder}: README says ${versionCell}, package.json says ${pkg.version}`)
+  assert.ok(fs.existsSync(path.join(ROOT, 'plugins', folder, 'AGENTS.md')), `${folder}: AGENTS.md is missing`)
+}
+
 console.log(
-  `check: ${files.length} files clean, ${agents.length} agents described, ${skillNames.length} skills valid`,
+  `check: ${files.length} files clean, ${agents.length} agents described, ${skillNames.length} skills valid, ${pluginRows.length} plugins documented`,
 )
