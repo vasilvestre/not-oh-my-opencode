@@ -103,13 +103,14 @@ const html = `<!doctype html>
 <p class="lead">${esc(tagline)}</p>
 
 <h2>Install</h2>
-<pre><code>git clone --recurse-submodules ${REPO}.git
-cd not-oh-my-opencode
-node install.mjs
+<pre><code>opencode plugin add @vasilvestre/opencode-plain-style
 
 npx skills add vasilvestre/not-oh-my-opencode -g -a opencode --skill "*"</code></pre>
-<p class="muted">The first command links the plugins. The second installs the ${skills.length} skills, through
+<p class="muted">Run the first command once per plugin, or add the package names to the
+<code>plugins</code> array in <code>opencode.jsonc</code>. The second installs the ${skills.length} skills, through
 the <a href="https://skills.sh/vasilvestre/not-oh-my-opencode">skills.sh</a> CLI.</p>
+<p class="muted">The agents, commands and instruction files are not packages: copy them from a
+<a href="${REPO}">clone of the repository</a>.</p>
 
 <h2>Skills</h2>
 <ul>

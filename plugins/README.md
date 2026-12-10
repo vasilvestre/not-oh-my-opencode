@@ -5,28 +5,30 @@ repository. This folder only points at it.
 
 ## Install
 
-Link the submodules into your OpenCode config directory:
-
-```bash
-git submodule update --init --recursive   # if you cloned without --recurse-submodules
-node install.mjs                          # builds, then symlinks into ~/.config/opencode/plugins/
-```
-
-`install.mjs` prints the `plugins` lines to add to `opencode.jsonc`. It never
-edits that file for you.
-
-Or install from npm, without this repository:
+Install from npm, without this repository:
 
 ```bash
 opencode plugin add @vasilvestre/opencode-plain-style
 ```
+
+Run it once per package. The table below gives each package name.
+
+To run the plugins from source, link the submodules into your OpenCode config directory:
+
+```bash
+git submodule update --init --recursive   # if you cloned without --recurse-submodules
+node install.mjs                          # symlinks into ~/.config/opencode/plugins/
+```
+
+`install.mjs` prints the `plugins` lines to add to `opencode.jsonc`. It never
+edits that file for you.
 
 ## The submodules
 
 | Folder | Package | Version | What it does |
 | --- | --- | --- | --- |
 | `opencode-plain-style` | `@vasilvestre/opencode-plain-style` | 1.3.1 | Injects a plain-language rulebook into every system prompt |
-| `opencode-dream-memory` | `@vasilvestre/opencode-dream-memory` | 0.4.0 | Injects memory that survives compaction |
+| `opencode-dream-memory` | `@vasilvestre/opencode-dream-memory` | 0.5.1 | Injects memory that survives compaction |
 | `opencode-comment-checker` | `@vasilvestre/opencode-comment-checker` | 1.0.2 | Flags comments that add nothing after an edit |
 | `opencode-hashline-edit` | `@vasilvestre/opencode-hashline-edit` | 1.1.9 | `LINE#ID` anchors that reject stale edits |
 | `opencode-tool-guard` | `@vasilvestre/opencode-tool-guard` | 1.0.1 | Escalates a dangerous shell command from allow to ask |

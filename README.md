@@ -47,7 +47,7 @@ These are files, not packages. OpenCode reads them from your config directory, s
 ```
 agents/        12 agents (orchestrator, explore, librarian, reviewer, ...)
 commands/      6 slash commands
-instructions/  6 instruction files (secrets, remote SSH, workspace hygiene, Atlassian, git, measuring)
+instructions/  7 instruction files (secrets, remote SSH, workspace hygiene, tool routing, Atlassian, git, measuring)
 skills/        6 skills, each a directory with a SKILL.md
 ```
 
@@ -68,7 +68,44 @@ The same content is published as one page at
 <https://vasilvestre.github.io/not-oh-my-opencode/>. It is generated from this
 repository by `site/build.mjs`, so it cannot fall behind.
 
+## Install the plugins from npm
+
+Every plugin except `@vasilvestre/opencode-agent-presets` is published on npm.
+Add one package to your global config:
+
+```sh
+opencode plugin add @vasilvestre/opencode-plain-style
+```
+
+For the set this repository runs, put these in `opencode.jsonc`:
+
+```jsonc
+{
+  "plugins": [
+    "@vasilvestre/opencode-plain-style",
+    "@vasilvestre/opencode-dream-memory",
+    "@vasilvestre/opencode-comment-checker",
+    "@vasilvestre/opencode-tool-guard",
+    "@vasilvestre/opencode-todo-enforcer",
+    "@vasilvestre/opencode-provider-tuning",
+    "@vasilvestre/opencode-lsp",
+    "@vasilvestre/opencode-shell-guard",
+    {
+      "package": "@vasilvestre/opencode-mcp-lazy",
+      "options": { "defer": "all" }
+    }
+  ]
+}
+```
+
+The table above lists every package, including `opencode-hashline-edit` and
+`opencode-lsp-suggest`, and the options each one takes. `opencode-background-resumer`
+is deprecated on OpenCode v2.4 or later.
+
 ## Install from this repository
+
+Clone the repository when you also want the agents, commands and instruction
+files, or when you want to run the plugins from source.
 
 Requirements: Node.js 20 or later, Git, and an OpenCode config directory.
 
@@ -97,24 +134,6 @@ before overwriting. `--force` skips those questions. A piped stdin is refused,
 so `node install.mjs --interactive < answers.txt` does not answer for you.
 
 Already cloned without submodules? Run `git submodule update --init --recursive`.
-
-## Install a plugin from npm
-
-```sh
-opencode plugin add @vasilvestre/opencode-plain-style
-```
-
-Or in `opencode.jsonc`:
-
-```jsonc
-{
-  "plugins": [
-    "@vasilvestre/opencode-plain-style",
-    "@vasilvestre/opencode-dream-memory",
-    "@vasilvestre/opencode-comment-checker"
-  ]
-}
-```
 
 ## Install the files
 
@@ -214,7 +233,7 @@ Honest list, so you know what you give up by leaving oh-my-openagent:
 - **Team mode**: parallel agents with a shared task list and tmux panes.
 - **Background agents**: fire-and-forget subagents with a result queue.
 - **Prometheus interview planning**: a dedicated planner that interviews you.
-- **LSP tools**: OpenCode v2 runs no language server. It drops the `lsp` config key before the runtime sees it, and exposes no `lsp_*` tool. Two plugins cover the gap: `opencode-lsp-suggest` tells the agent when a server is missing, `opencode-php-lsp` answers diagnostics, definition, references and hover for PHP and Twig. The port is tracked in [anomalyco/opencode#38528](https://github.com/anomalyco/opencode/issues/38528). AST-grep is a plain binary, so `commands/init-deep.md` uses it when `ast-grep` is installed.
+- **LSP tools**: OpenCode v2 runs no language server. It drops the `lsp` config key before the runtime sees it, and exposes no `lsp_*` tool. Two plugins cover the gap: `opencode-lsp-suggest` tells the agent when a server is missing, `opencode-lsp` answers diagnostics for PHP, Twig, Python, Rust and Go, plus PHP definition, references and hover. The port is tracked in [anomalyco/opencode#38528](https://github.com/anomalyco/opencode/issues/38528). AST-grep is a plain binary, so `commands/init-deep.md` uses it when `ast-grep` is installed.
 - **Claude Code compatibility**: hooks, commands, and plugins from Claude Code.
 - **Goal and todo enforcement**: re-injecting a continuation prompt when the agent goes idle.
 
