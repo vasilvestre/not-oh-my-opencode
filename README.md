@@ -34,7 +34,7 @@ Each is an npm package you add to `plugins` in `opencode.jsonc`.
 | [`@vasilvestre/opencode-todo-enforcer`](https://github.com/vasilvestre/opencode-todo-enforcer) | Resumes an idle session while its todos are still open | published |
 | [`@vasilvestre/opencode-background-resumer`](https://github.com/vasilvestre/opencode-background-resumer) | Legacy background-subagent resumer for OpenCode older than v2.4 | deprecated on v2.4+ |
 | [`@vasilvestre/opencode-provider-tuning`](https://github.com/vasilvestre/opencode-provider-tuning) | Longer wait on a rate limit, capped auxiliary tokens, optional local titles | published |
-| [`@vasilvestre/opencode-agent-presets`](https://github.com/vasilvestre/opencode-agent-presets) | Per-agent model presets from one JSON file, switched with `/preset` | unpublished |
+| [`@vasilvestre/opencode-agent-presets`](https://github.com/vasilvestre/opencode-agent-presets) | Per-agent model presets from one JSON file, switched with `/preset` | published |
 | [`@vasilvestre/opencode-lsp-suggest`](https://github.com/vasilvestre/opencode-lsp-suggest) | Tells the agent when a language server is missing, quiet when OpenCode already runs one | published |
 | [`@vasilvestre/opencode-lsp`](https://github.com/vasilvestre/opencode-lsp) | PHP, Twig, Python, Rust and Go diagnostics, plus PHP definition, references and hover, from real language servers | published |
 | [`@vasilvestre/opencode-shell-guard`](https://github.com/vasilvestre/opencode-shell-guard) | Rewrites `grep` to `rg`, refuses `sed -i`, moves `cd` to the cwd, stops a command repeated four times | published |
@@ -70,7 +70,7 @@ repository by `site/build.mjs`, so it cannot fall behind.
 
 ## Install the plugins from npm
 
-Every plugin except `@vasilvestre/opencode-agent-presets` is published on npm.
+Every plugin is published on npm.
 Add one package to your global config:
 
 ```sh
