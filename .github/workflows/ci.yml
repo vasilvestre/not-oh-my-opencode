@@ -36,7 +36,18 @@ jobs:
             echo "::group::$dir"
             if [ -f "$dir/package-lock.json" ]; then
               (cd "$dir" && npm ci --no-audit --no-fund)
+            elif node -e "process.exit(Object.keys(require('./$dir/package.json').dependencies || {}).length ? 0 : 1)"; then
+              (cd "$dir" && npm install --no-audit --no-fund)
             fi
             (cd "$dir" && npm test)
             echo "::endgroup::"
           done
+
+      - name: Test the harness
+        run: |
+          cd harness
+          npm install --no-audit --no-fund
+          npm test
+
+      - name: Test measure
+        run: node --test measure.test.mjs

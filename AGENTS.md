@@ -19,8 +19,10 @@ ship as npm packages, links the packages that can, and points at them.
 ├── skills/            6 skills, one directory each, installed by the skills.sh CLI
 ├── site/              one generated page, published on GitHub Pages
 ├── plugins/           13 Git submodules, one per plugin
+├── harness/           npm meta-package @vasilvestre/opencode-harness
 ├── install.mjs        links the submodules into a config directory
-├── check.mjs          the only test in the repository
+├── check.mjs          repository checks
+├── measure.mjs        reads plugin metrics JSONL and the opencode-lint report
 └── opencode.example.jsonc
 ```
 
@@ -87,6 +89,9 @@ ship as npm packages, links the packages that can, and points at them.
 
 ```bash
 node check.mjs                  # must print "check: N files clean, M agents described, K skills valid"
+node --test measure.test.mjs    # aggregator tests
+(cd harness && npm install && npm test)
+node measure.mjs --days 7       # effect table from ~/.local/share/opencode/plugin-metrics.jsonl
 node site/build.mjs             # regenerate site/dist/index.html from the repository
 node install.mjs --interactive  # pick plugins, agents and commands one by one
 node install.mjs --dry-run      # show what would be linked, change nothing
@@ -95,8 +100,9 @@ npx skills add vasilvestre/not-oh-my-opencode -g -a opencode --skill "*"   # the
 git submodule update --init --recursive   # after a clone without --recurse-submodules
 ```
 
-There is no `package.json` at the root, no test runner, and no CI. `check.mjs`
-is the whole test suite.
+There is no `package.json` at the root. CI runs `check.mjs`, every plugin test,
+the harness test and `measure.test.mjs`. The harness has its own
+`package.json` under `harness/` and publishes from `harness-release.yml`.
 
 ## NOTES
 

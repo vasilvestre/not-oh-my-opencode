@@ -108,7 +108,7 @@ assert.doesNotMatch(dryRun.stdout, /opencode-background-resumer/)
 const pluginRows = fs
   .readFileSync(path.join(ROOT, 'plugins/README.md'), 'utf8')
   .split('\n')
-  .filter((line) => line.startsWith('| `opencode-'))
+  .filter((line) => line.startsWith('| `opencode-') && line.includes('`@vasilvestre/opencode-'))
   .map((line) => line.split('|').map((cell) => cell.trim()))
 
 const gitmodules = fs.readFileSync(path.join(ROOT, '.gitmodules'), 'utf8')

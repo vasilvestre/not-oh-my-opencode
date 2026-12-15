@@ -102,6 +102,46 @@ The table above lists every package, including `opencode-hashline-edit` and
 `opencode-lsp-suggest`, and the options each one takes. `opencode-background-resumer`
 is deprecated on OpenCode v2.4 or later.
 
+### Or load all twelve with the harness
+
+One package mounts the twelve current plugins, with a disable list and
+per-plugin options:
+
+```sh
+opencode plugin add @vasilvestre/opencode-harness
+```
+
+```jsonc
+{
+  "plugins": [
+    {
+      "package": "@vasilvestre/opencode-harness",
+      "options": {
+        "log": true,
+        "disabled": [],
+        "plugins": { "mcp-lazy": { "defer": "all" } }
+      }
+    }
+  ]
+}
+```
+
+See [harness/README.md](harness/README.md) for the plugin names, options and
+conflicts. Remove the individual plugin entries when you use the harness.
+
+### Measure what the plugins do
+
+With `"log": true` on the harness or a plugin, each plugin appends its events to
+`~/.local/share/opencode/plugin-metrics.jsonl` through the shared
+`@vasilvestre/opencode-plugin-kit`. One script reads them:
+
+```sh
+node measure.mjs --days 7
+node measure.mjs --days 7 --lint ../opencode-lint/out/report.json
+```
+
+The [plugins README](plugins/README.md#measure-the-plugins) explains the output.
+
 ## Install from this repository
 
 Clone the repository when you also want the agents, commands and instruction
