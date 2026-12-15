@@ -266,6 +266,13 @@ The [agents README](agents/README.md#mapping-to-oh-my-openagent) maps each
 agent to its oh-my-openagent counterpart and names the missing ones.
 
 
+## Companion tools
+
+These are separate projects, not part of the harness. They do not install through
+`install.mjs` and no plugin entry mounts them.
+
+- [`opencode-settings-ui`](https://github.com/vasilvestre/opencode-settings-ui): a Tauri desktop app that reads and edits `opencode.jsonc` with schema validation. Work in progress.
+
 ## What this does not replace
 
 Honest list, so you know what you give up by leaving oh-my-openagent:

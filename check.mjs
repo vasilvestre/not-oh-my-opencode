@@ -112,7 +112,8 @@ const pluginRows = fs
   .map((line) => line.split('|').map((cell) => cell.trim()))
 
 const gitmodules = fs.readFileSync(path.join(ROOT, '.gitmodules'), 'utf8')
-const submodules = [...gitmodules.matchAll(/^\[submodule /gm)].length
+// apps/ holds companion projects, not plugins, so it stays out of the table.
+const submodules = [...gitmodules.matchAll(/^\[submodule "plugins\//gm)].length
 assert.equal(pluginRows.length, submodules, 'plugins/README.md lists a different number of plugins than .gitmodules')
 
 for (const [, folderCell, packageCell, versionCell] of pluginRows) {

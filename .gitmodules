@@ -37,3 +37,6 @@
 [submodule "plugins/opencode-mcp-lazy"]
 	path = plugins/opencode-mcp-lazy
 	url = git@github.com:vasilvestre/opencode-mcp-lazy.git
+[submodule "apps/opencode-settings-ui"]
+	path = apps/opencode-settings-ui
+	url = https://github.com/vasilvestre/opencode-settings-ui.git
