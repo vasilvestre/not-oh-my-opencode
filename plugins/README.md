@@ -30,16 +30,16 @@ edits that file for you.
 | `opencode-plain-style` | `@vasilvestre/opencode-plain-style` | 1.3.1 | Injects a plain-language rulebook into every system prompt |
 | `opencode-dream-memory` | `@vasilvestre/opencode-dream-memory` | 0.5.1 | Injects memory that survives compaction |
 | `opencode-comment-checker` | `@vasilvestre/opencode-comment-checker` | 1.0.2 | Flags comments that add nothing after an edit |
-| `opencode-hashline-edit` | `@vasilvestre/opencode-hashline-edit` | 1.2.1 | `LINE#ID` anchors that reject stale edits |
-| `opencode-tool-guard` | `@vasilvestre/opencode-tool-guard` | 1.0.1 | Escalates a dangerous shell command from allow to ask |
-| `opencode-todo-enforcer` | `@vasilvestre/opencode-todo-enforcer` | 1.0.3 | Resumes an idle session while its todos are open |
+| `opencode-hashline-edit` | `@vasilvestre/opencode-hashline-edit` | 1.2.2 | `LINE#ID` anchors that reject stale edits |
+| `opencode-tool-guard` | `@vasilvestre/opencode-tool-guard` | 1.0.2 | Escalates a dangerous shell command from allow to ask |
+| `opencode-todo-enforcer` | `@vasilvestre/opencode-todo-enforcer` | 1.1.0 | Resumes an idle session while its todos are open |
 | `opencode-background-resumer` | `@vasilvestre/opencode-background-resumer` | 0.1.2 | Legacy background-subagent resumer, deprecated on OpenCode v2.4+ |
-| `opencode-provider-tuning` | `@vasilvestre/opencode-provider-tuning` | 0.1.1 | Retry backoff, auxiliary token cap, local titles |
+| `opencode-provider-tuning` | `@vasilvestre/opencode-provider-tuning` | 0.1.2 | Retry backoff, auxiliary token cap, local titles |
 | `opencode-agent-presets` | `@vasilvestre/opencode-agent-presets` | 0.1.1 | Per-agent model presets from one JSON file, switched with `/preset` |
-| `opencode-lsp-suggest` | `@vasilvestre/opencode-lsp-suggest` | 0.1.0 | Suggests installing a missing language server, quiet when OpenCode runs one |
-| `opencode-lsp` | `@vasilvestre/opencode-lsp` | 0.3.1 | PHP, Python, Rust and Go diagnostics, plus PHP definition, references, hover and Twig, from real language servers |
-| `opencode-shell-guard` | `@vasilvestre/opencode-shell-guard` | 1.1.2 | Rewrites `grep` to `rg`, refuses `sed -i`, moves `cd` to the cwd, stops a repeated command |
-| `opencode-mcp-lazy` | `@vasilvestre/opencode-mcp-lazy` | 1.0.4 | Keeps heavy MCP servers disconnected until the model asks for one |
+| `opencode-lsp-suggest` | `@vasilvestre/opencode-lsp-suggest` | 0.2.0 | Suggests installing a missing language server, quiet when OpenCode runs one |
+| `opencode-lsp` | `@vasilvestre/opencode-lsp` | 0.3.2 | PHP, Python, Rust and Go diagnostics, plus PHP definition, references, hover and Twig, from real language servers |
+| `opencode-shell-guard` | `@vasilvestre/opencode-shell-guard` | 1.1.3 | Rewrites `grep` to `rg`, refuses `sed -i`, moves `cd` to the cwd, stops a repeated command |
+| `opencode-mcp-lazy` | `@vasilvestre/opencode-mcp-lazy` | 1.0.5 | Keeps heavy MCP servers disconnected until the model asks for one |
 
 The default installer excludes `opencode-background-resumer`. OpenCode v2.4+ delivers background results natively. Choose it with `--interactive` if you run an older version.
 
