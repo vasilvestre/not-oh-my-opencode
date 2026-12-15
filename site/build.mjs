@@ -435,6 +435,7 @@ const html = `<!doctype html>
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="data:image/svg+xml,${encodeURIComponent(faviconSvg)}">
+<script defer src="https://stats.vasilvestre.dev/script.js" data-website-id="c05af38b-3f0b-4e19-a050-5b376198f058"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap">
