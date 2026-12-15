@@ -435,7 +435,7 @@ const html = `<!doctype html>
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="data:image/svg+xml,${encodeURIComponent(faviconSvg)}">
-<script defer src="https://stats.vasilvestre.dev/script.js" data-website-id="c05af38b-3f0b-4e19-a050-5b376198f058"></script>
+<script defer src="https://stats.vasilvestre.dev/script.js" data-website-id="c05af38b-3f0b-4e19-a050-5b376198f058" data-exclude-search="true" data-do-not-track="true"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap">
@@ -1069,6 +1069,7 @@ const html = `<!doctype html>
         <a href="${REPO}" target="_blank" rel="noopener">GitHub</a>
         <a href="${REPO}/blob/main/README.md" target="_blank" rel="noopener">README</a>
         <a href="https://skills.sh/vasilvestre/not-oh-my-opencode" target="_blank" rel="noopener">skills.sh</a>
+        <a href="https://vasilvestre.dev/legal" target="_blank" rel="noopener">Privacy</a>
         <a href="${REPO}/tree/main/plugins" target="_blank" rel="noopener">Plugins on GitHub</a>
       </nav>
     </div>
