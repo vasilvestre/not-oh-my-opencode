@@ -51,3 +51,6 @@ jobs:
 
       - name: Test measure
         run: node --test measure.test.mjs
+
+      - name: Test showcase
+        run: node --test showcase.test.mjs

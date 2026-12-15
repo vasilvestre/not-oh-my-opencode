@@ -50,6 +50,55 @@ const plugins = fs
   .map((e) => JSON.parse(fs.readFileSync(path.join(ROOT, 'plugins', e.name, 'package.json'), 'utf8')))
   .sort((a, b) => a.name.localeCompare(b.name))
 
+// Instructions and the companion READMEs have no frontmatter. Their first
+// paragraph is the closest thing to a description.
+function firstProse(text) {
+  const buf = []
+  for (const line of text.split('\n')) {
+    if (line.startsWith('#')) {
+      if (buf.length) break
+      continue
+    }
+    if (!line.trim()) {
+      if (buf.length) break
+      continue
+    }
+    buf.push(line.trim())
+  }
+  return buf.join(' ').replace(/\s+/g, ' ')
+}
+
+const instructions = fs
+  .readdirSync(path.join(ROOT, 'instructions'))
+  .filter((f) => f.endsWith('.md') && f !== 'README.md')
+  .sort()
+  .map((f) => ({
+    file: f,
+    description: short(firstProse(fs.readFileSync(path.join(ROOT, 'instructions', f), 'utf8'))),
+  }))
+
+const harnessPath = path.join(ROOT, 'harness', 'package.json')
+const harness = fs.existsSync(harnessPath)
+  ? JSON.parse(fs.readFileSync(harnessPath, 'utf8'))
+  : null
+
+const appDir = path.join(ROOT, 'apps', 'opencode-settings-ui')
+const appPkgPath = path.join(appDir, 'package.json')
+let app = null
+if (fs.existsSync(appPkgPath)) {
+  const pkg = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'))
+  let description = pkg.description ?? ''
+  const appReadme = path.join(appDir, 'README.md')
+  if (!description && fs.existsSync(appReadme)) {
+    description = firstProse(fs.readFileSync(appReadme, 'utf8'))
+  }
+  app = {
+    name: pkg.name ?? path.basename(appDir),
+    version: pkg.version ?? '',
+    description: short(description),
+  }
+}
+
 const agents = markdown('agents')
 const commands = markdown('commands')
 const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8')
@@ -134,6 +183,18 @@ ${list(agents, 'agents')}
 ${list(commands, 'commands')}
 </ul>
 
+<h2>Instructions (${instructions.length})</h2>
+<ul>
+${instructions
+  .map(
+    (i) =>
+      `<li><a href="${REPO}/blob/main/instructions/${i.file}"><code>${esc(
+        i.file.replace(/\.md$/, ''),
+      )}</code></a> ${esc(i.description)}</li>`,
+  )
+  .join('\n')}
+</ul>
+
 <h2>Plugins (${plugins.length})</h2>
 <table>
 <tr><th>Package</th><th>What it does</th></tr>
@@ -146,6 +207,24 @@ ${plugins
   )
   .join('\n')}
 </table>
+
+<h2>Harness</h2>
+${
+  harness
+    ? `<p><a href="${REPO}/tree/main/harness"><code>${esc(harness.name)}</code></a> <span class="muted">${esc(
+        harness.version ?? '',
+      )}</span>. ${esc(short(harness.description ?? ''))}</p>`
+    : '<p class="muted">Not present in this checkout.</p>'
+}
+
+<h2>Companion app</h2>
+${
+  app
+    ? `<p><a href="${REPO}/tree/main/apps/opencode-settings-ui"><code>${esc(
+        app.name,
+      )}</code></a> <span class="muted">${esc(app.version)}</span>. ${esc(app.description)}</p>`
+    : '<p class="muted">Not present in this checkout.</p>'
+}
 
 <h2>License</h2>
 <p>The harness is MIT. The skills are not all MIT: five of them are modified
@@ -164,4 +243,6 @@ Each skill directory carries its own license text.</p>
 fs.mkdirSync(OUT, { recursive: true })
 fs.writeFileSync(path.join(OUT, 'index.html'), html)
 fs.writeFileSync(path.join(OUT, '.nojekyll'), '')
-console.log(`site: ${skills.length} skills, ${agents.length} agents, ${commands.length} commands, ${plugins.length} plugins -> site/dist/index.html`)
+console.log(
+  `site: ${skills.length} skills, ${agents.length} agents, ${commands.length} commands, ${instructions.length} instructions, ${plugins.length} plugins, harness ${harness ? harness.version : 'none'}, app ${app ? app.version : 'none'} -> site/dist/index.html`,
+)
