@@ -95,6 +95,10 @@ cd harness && npm install && npm test
 The `harness-release.yml` workflow publishes when the version in
 `harness/package.json` is absent from npm. Bump the version, commit, push.
 
+Every Monday, the same workflow runs `update-deps.mjs`. It sets each plugin
+dependency to the latest published version, bumps the patch version, commits,
+pushes, and publishes the new version.
+
 ```sh
 cd harness && npm install && npm test
 ```

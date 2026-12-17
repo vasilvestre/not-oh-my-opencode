@@ -1,6 +1,6 @@
 {
   "name": "@vasilvestre/opencode-harness",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "One OpenCode plugin that loads the twelve vasilvestre OpenCode plugins, with per-plugin options and a disable list.",
   "license": "MIT",
   "author": {
@@ -23,19 +23,19 @@
     "test": "node --test index.test.mjs"
   },
   "dependencies": {
-    "@vasilvestre/opencode-agent-presets": "^0.1.1",
-    "@vasilvestre/opencode-comment-checker": "^1.0.2",
-    "@vasilvestre/opencode-dream-memory": "^0.5.1",
-    "@vasilvestre/opencode-hashline-edit": "^1.2.2",
+    "@vasilvestre/opencode-agent-presets": "^0.1.2",
+    "@vasilvestre/opencode-comment-checker": "^1.0.3",
+    "@vasilvestre/opencode-dream-memory": "^0.5.2",
+    "@vasilvestre/opencode-hashline-edit": "^1.2.3",
     "@vasilvestre/opencode-lsp": "^0.4.0",
-    "@vasilvestre/opencode-lsp-suggest": "^0.2.0",
-    "@vasilvestre/opencode-mcp-lazy": "^1.0.5",
-    "@vasilvestre/opencode-plain-style": "^1.3.1",
+    "@vasilvestre/opencode-lsp-suggest": "^0.2.1",
+    "@vasilvestre/opencode-mcp-lazy": "^1.0.6",
+    "@vasilvestre/opencode-plain-style": "^1.3.2",
     "@vasilvestre/opencode-plugin-kit": "^0.1.1",
-    "@vasilvestre/opencode-provider-tuning": "^0.1.2",
-    "@vasilvestre/opencode-shell-guard": "^1.1.3",
-    "@vasilvestre/opencode-todo-enforcer": "^1.1.0",
-    "@vasilvestre/opencode-tool-guard": "^1.0.2"
+    "@vasilvestre/opencode-provider-tuning": "^0.1.3",
+    "@vasilvestre/opencode-shell-guard": "^1.2.0",
+    "@vasilvestre/opencode-todo-enforcer": "^1.1.1",
+    "@vasilvestre/opencode-tool-guard": "^1.0.3"
   },
   "repository": {
     "type": "git",
