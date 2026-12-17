@@ -2,7 +2,7 @@
 
 A harness on a harness, built for OpenCode v2, that works.
 
-[![skills.sh](https://img.shields.io/badge/skills.sh-6_skills-blue)](https://skills.sh/vasilvestre/not-oh-my-opencode)
+[![skills.sh](https://img.shields.io/badge/skills.sh-8_skills-blue)](https://skills.sh/vasilvestre/not-oh-my-opencode)
 
 Each plugin lives in its own repository, linked here as a Git submodule under `plugins/`. Every one publishes alone on npm. `install.mjs` links the submodules into your OpenCode config directory, so you can run the latest code without waiting for a release.
 
@@ -48,11 +48,12 @@ These are files, not packages. OpenCode reads them from your config directory, s
 agents/        12 agents (orchestrator, explore, librarian, reviewer, ...)
 commands/      6 slash commands
 instructions/  7 instruction files (secrets, remote SSH, workspace hygiene, tool routing, Atlassian, git, measuring)
-skills/        6 skills, each a directory with a SKILL.md
+skills/        8 skills, each a directory with a SKILL.md
 ```
 
-The skills are forks of the ones in `oh-my-openagent`, rewritten for OpenCode v2
-and tested here. See [skills/README.md](skills/README.md) for the tool mapping.
+Most skills are forks of the ones in `oh-my-openagent`, rewritten for OpenCode
+v2 and tested here; `resumable-work` is original to this repository. See
+[skills/README.md](skills/README.md) for the tool mapping.
 
 They install through the [skills.sh](https://skills.sh/vasilvestre/not-oh-my-opencode)
 CLI, not through `install.mjs`, so one command serves OpenCode, Claude Code,

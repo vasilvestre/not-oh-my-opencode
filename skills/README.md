@@ -1,8 +1,8 @@
 # Skills
 
-[![skills.sh](https://img.shields.io/badge/skills.sh-6_skills-blue)](https://skills.sh/vasilvestre/not-oh-my-opencode)
+[![skills.sh](https://img.shields.io/badge/skills.sh-8_skills-blue)](https://skills.sh/vasilvestre/not-oh-my-opencode)
 
-Six skills, each one a directory with a `SKILL.md` and the files it needs.
+Eight skills, each one a directory with a `SKILL.md` and the files it needs.
 They install through the [skills.sh](https://skills.sh/vasilvestre/not-oh-my-opencode)
 CLI, which writes into `~/.agents/skills/` and links them for every agent it
 knows.
@@ -14,12 +14,14 @@ knows.
 | [`debugging`](debugging/SKILL.md) | Hypothesis-driven debugging loop, locked by a failing test |
 | [`git-master`](git-master/SKILL.md) | Atomic commits, rebase, squash, and history search |
 | [`init-deep`](init-deep/SKILL.md) | Builds a hierarchical `AGENTS.md` knowledge base, one file per directory |
+| [`opencode-db-query`](opencode-db-query/SKILL.md) | Queries local OpenCode usage data with one read-only SQL query, with schema and cookbook |
 | [`remove-ai-slops`](remove-ai-slops/SKILL.md) | Cuts AI code smells and junk tests from a branch, each proven before the cut |
+| [`resumable-work`](resumable-work/SKILL.md) | Designs agent loops and workflows so a crash or restart does not lose progress |
 
 ## Install
 
 ```sh
-npx skills add vasilvestre/not-oh-my-opencode -g -a opencode --skill "*"   # all six, global
+npx skills add vasilvestre/not-oh-my-opencode -g -a opencode --skill "*"   # all eight, global
 npx skills add vasilvestre/not-oh-my-opencode -g -a claude-code --skill "*"  # another agent
 npx skills check                     # list what moved upstream
 npx skills update                    # apply it
@@ -39,6 +41,8 @@ These are not all the same license.
 
 - `ast-grep` is MIT, vendored from `code-yeongyu/ast-grep-skill` at commit
   `3148c69`. Its `LICENSE` and `SOURCE` travel with it.
+- `resumable-work` and `opencode-db-query` are original to this repository and
+  released under the MIT license.
 - `debugging`, `git-master`, `init-deep`, `coding-agent-sessions` and
   `remove-ai-slops` are modified copies of work by Yeongyu Kim, taken from
   `oh-my-openagent` 5.1.75. Upstream releases them under the Sustainable Use
