@@ -38,7 +38,7 @@ Each is an npm package you add to `plugins` in `opencode.jsonc`.
 | [`@vasilvestre/opencode-provider-tuning`](https://github.com/vasilvestre/opencode-provider-tuning) | Longer wait on a rate limit, capped auxiliary tokens, optional local titles | published |
 | [`@vasilvestre/opencode-agent-presets`](https://github.com/vasilvestre/opencode-agent-presets) | Per-agent model presets from one JSON file, switched with `/preset` | published |
 | [`@vasilvestre/opencode-lsp-suggest`](https://github.com/vasilvestre/opencode-lsp-suggest) | Tells the agent when a language server is missing, quiet when OpenCode already runs one | published |
-| [`@vasilvestre/opencode-lsp`](https://github.com/vasilvestre/opencode-lsp) | PHP, Twig, Python, Rust and Go diagnostics, plus PHP definition, references and hover, from real language servers | published |
+| [`@vasilvestre/opencode-lsp`](https://github.com/vasilvestre/opencode-lsp) | PHP, Twig, TypeScript, Python, Rust and Go diagnostics, plus PHP definition, references and hover, from real language servers | published |
 | [`@vasilvestre/opencode-shell-guard`](https://github.com/vasilvestre/opencode-shell-guard) | Rewrites `grep` to `rg`, refuses `sed -i`, moves `cd` to the cwd, stops a command repeated four times | published |
 | [`@vasilvestre/opencode-mcp-lazy`](https://github.com/vasilvestre/opencode-mcp-lazy) | Keeps heavy MCP servers disconnected until the model asks for one | published |
 
@@ -283,7 +283,7 @@ Honest list, so you know what you give up by leaving oh-my-openagent:
 - **Team mode**: parallel agents with a shared task list and tmux panes.
 - **Background agents**: fire-and-forget subagents with a result queue.
 - **Prometheus interview planning**: a dedicated planner that interviews you.
-- **LSP tools**: OpenCode v2 runs no language server. It drops the `lsp` config key before the runtime sees it, and exposes no `lsp_*` tool. Two plugins cover the gap: `opencode-lsp-suggest` tells the agent when a server is missing, `opencode-lsp` answers diagnostics for PHP, Twig, Python, Rust and Go, plus PHP definition, references and hover. The port is tracked in [anomalyco/opencode#38528](https://github.com/anomalyco/opencode/issues/38528). AST-grep is a plain binary, so `commands/init-deep.md` uses it when `ast-grep` is installed.
+- **LSP tools**: OpenCode v2 runs no language server. It drops the `lsp` config key before the runtime sees it, and exposes no `lsp_*` tool. Two plugins cover the gap: `opencode-lsp-suggest` tells the agent when a server is missing, `opencode-lsp` answers diagnostics for PHP, Twig, TypeScript, Python, Rust and Go, plus PHP definition, references and hover. The port is tracked in [anomalyco/opencode#38528](https://github.com/anomalyco/opencode/issues/38528). AST-grep is a plain binary, so `commands/init-deep.md` uses it when `ast-grep` is installed.
 - **Claude Code compatibility**: hooks, commands, and plugins from Claude Code.
 - **Goal and todo enforcement**: re-injecting a continuation prompt when the agent goes idle.
 
