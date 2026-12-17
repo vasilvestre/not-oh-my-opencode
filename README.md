@@ -2,6 +2,8 @@
 
 A harness on a harness, built for OpenCode v2, that works.
 
+This project is not built by the OpenCode team and is not affiliated with it in any way.
+
 [![skills.sh](https://img.shields.io/badge/skills.sh-8_skills-blue)](https://skills.sh/vasilvestre/not-oh-my-opencode)
 
 Each plugin lives in its own repository, linked here as a Git submodule under `plugins/`. Every one publishes alone on npm. `install.mjs` links the submodules into your OpenCode config directory, so you can run the latest code without waiting for a release.
