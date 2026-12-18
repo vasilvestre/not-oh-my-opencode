@@ -34,7 +34,7 @@ A file that is copied but not listed does nothing.
 | `workspace-hygiene.md` | Scratch files go to `.omo/`, never to the project root |
 | `git-workflow.md` | Conventional Commits, semantic versioning, branch names |
 | `atlassian-mcp.md` | Read Jira and Confluence freely, write only after approval |
-| `tool-routing.md` | Use `gh` for GitHub, the read tool for files, a workdir instead of `cd` |
+| `tool-routing.md` | Use `gh` for GitHub, the read tool for files, a workdir instead of `cd`, `--archived` for scripted runs |
 | `measuring.md` | Measure cost and speed with `ccusage` and `hyperfine`, never assert them |
 
 ## Which ones to load

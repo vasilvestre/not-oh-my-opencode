@@ -42,3 +42,15 @@ express the query, for example piping into another program.
 
 Pipe long command output through `head -50` or `tail -50`. The full output of a
 command is not useful and it stays in context for the whole session.
+
+## Scripted runs
+
+A scripted `opencode run` creates a session that appears in the TUI and GUI
+session lists.
+
+1. Pass `--archived` so the session stays out of the session lists.
+2. Run the command from `/tmp` when the user never reads the result.
+
+```bash
+opencode run --archived "summarize README.md"
+```
