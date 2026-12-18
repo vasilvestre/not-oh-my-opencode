@@ -1,8 +1,8 @@
-// One OpenCode v2 plugin that loads the twelve vasilvestre plugins.
+// One OpenCode v2 plugin that loads the thirteen vasilvestre plugins.
 //
 // Each child stays a separate npm package with its own release. The harness
 // only mounts them with options, so a user config lists one package instead of
-// twelve.
+// thirteen.
 //
 // Options (in opencode.jsonc):
 //   { "package": "@vasilvestre/opencode-harness",
@@ -16,6 +16,7 @@
 // natively, and the package is deprecated.
 
 import agentPresets from '@vasilvestre/opencode-agent-presets'
+import awf from '@vasilvestre/opencode-awf'
 import commentChecker from '@vasilvestre/opencode-comment-checker'
 import dreamMemory from '@vasilvestre/opencode-dream-memory'
 import hashlineEdit from '@vasilvestre/opencode-hashline-edit'
@@ -32,6 +33,7 @@ import toolGuard from '@vasilvestre/opencode-tool-guard'
 // Keys are the names used in `disabled` and `plugins` options.
 export const registry = {
   'agent-presets': agentPresets,
+  awf,
   'comment-checker': commentChecker,
   'dream-memory': dreamMemory,
   'hashline-edit': hashlineEdit,

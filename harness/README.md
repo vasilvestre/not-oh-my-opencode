@@ -1,6 +1,6 @@
 # @vasilvestre/opencode-harness
 
-One OpenCode v2 plugin that mounts the twelve `vasilvestre/opencode-*` plugins.
+One OpenCode v2 plugin that mounts the thirteen `vasilvestre/opencode-*` plugins.
 Each plugin stays its own npm package and keeps its own release; the harness
 gives you one entry in `opencode.jsonc`, one place to configure options, and
 one list to disable what you do not want.
@@ -67,6 +67,11 @@ still load.
 | `lsp` | `@vasilvestre/opencode-lsp` | `command`, `timeoutMs`, `symfonyTimeoutMs`, `servers` |
 | `shell-guard` | `@vasilvestre/opencode-shell-guard` | none |
 | `mcp-lazy` | `@vasilvestre/opencode-mcp-lazy` | `defer` |
+| `awf` | `@vasilvestre/opencode-awf` | `enabled`, `dotsHome`, `stateDir`, `pack` |
+
+`awf` is optional in practice: it does nothing when no `awf` binary is on
+`PATH`. Disable it with `"disabled": ["awf"]` or set `plugins.awf.enabled` to
+`false`. Its own README lists the remaining options.
 
 Every plugin accepts `log` through the shared kit. Setting `log` on the harness
 applies it to all of them unless a plugin entry sets its own.

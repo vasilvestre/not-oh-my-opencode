@@ -41,6 +41,7 @@ Each is an npm package you add to `plugins` in `opencode.jsonc`.
 | [`@vasilvestre/opencode-lsp`](https://github.com/vasilvestre/opencode-lsp) | PHP, Twig, TypeScript, Python, Rust and Go diagnostics, plus PHP definition, references and hover, from real language servers | published |
 | [`@vasilvestre/opencode-shell-guard`](https://github.com/vasilvestre/opencode-shell-guard) | Rewrites `grep` to `rg`, refuses `sed -i`, moves `cd` to the cwd, stops a command repeated four times | published |
 | [`@vasilvestre/opencode-mcp-lazy`](https://github.com/vasilvestre/opencode-mcp-lazy) | Keeps heavy MCP servers disconnected until the model asks for one | published |
+| [`@vasilvestre/opencode-awf`](https://github.com/vasilvestre/opencode-awf) | Runs installed AWF workflows in the current session, generates skills from them and records uncaught work as proposals | published |
 
 ### Agents, commands, instructions, skills
 
@@ -105,9 +106,9 @@ The table above lists every package, including `opencode-hashline-edit` and
 `opencode-lsp-suggest`, and the options each one takes. `opencode-background-resumer`
 is deprecated on OpenCode v2.4 or later.
 
-### Or load all twelve with the harness
+### Or load all thirteen with the harness
 
-One package mounts the twelve current plugins, with a disable list and
+One package mounts the thirteen current plugins, with a disable list and
 per-plugin options:
 
 ```sh

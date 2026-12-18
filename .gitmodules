@@ -40,3 +40,6 @@
 [submodule "apps/opencode-settings-ui"]
 	path = apps/opencode-settings-ui
 	url = https://github.com/vasilvestre/opencode-settings-ui.git
+[submodule "plugins/opencode-awf"]
+	path = plugins/opencode-awf
+	url = https://github.com/vasilvestre/opencode-awf.git

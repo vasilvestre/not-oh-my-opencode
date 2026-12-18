@@ -6,7 +6,7 @@
 ## OVERVIEW
 
 A showcase of OpenCode v2 bricks: 12 agents, 6 commands, 7 instruction files,
-8 skills, and 13 plugins kept as Git submodules. It holds the files that cannot
+8 skills, and 14 plugins kept as Git submodules. It holds the files that cannot
 ship as npm packages, links the packages that can, and points at them.
 
 ## STRUCTURE
@@ -18,7 +18,7 @@ ship as npm packages, links the packages that can, and points at them.
 ├── instructions/      7 rule files, loaded through opencode.jsonc
 ├── skills/            8 skills, one directory each, installed by the skills.sh CLI
 ├── site/              one generated page, published on GitHub Pages
-├── plugins/           13 Git submodules, one per plugin
+├── plugins/           14 Git submodules, one per plugin
 ├── harness/           npm meta-package @vasilvestre/opencode-harness
 ├── install.mjs        links the submodules into a config directory
 ├── check.mjs          repository checks

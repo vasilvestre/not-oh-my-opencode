@@ -936,7 +936,7 @@ const html = `<!doctype html>
   <span class="tok-punc">]</span>
 <span class="tok-punc">}</span></code></pre>
         </figure>
-        <p class="window-caption">One entry loads the twelve current plugins through the harness.</p>
+        <p class="window-caption">One entry loads the thirteen current plugins through the harness.</p>
       </div>
     </div>
     <dl class="stats">
@@ -975,7 +975,7 @@ const html = `<!doctype html>
               <pre id="cmd-harness"><code>opencode plugin add @vasilvestre/opencode-harness</code></pre>
               ${copyBtn('Copy', { target: '#cmd-harness', aria: 'Copy harness install command' })}
             </div>
-            <p class="hint">The harness loads the twelve current plugins with one entry. Remove the individual plugin lines first, because loading a plugin twice mounts its hooks twice.</p>
+            <p class="hint">The harness loads the thirteen current plugins with one entry. Remove the individual plugin lines first, because loading a plugin twice mounts its hooks twice.</p>
           </div>
           <div class="tab-panel" role="tabpanel" id="panel-skills" aria-labelledby="tab-skills" hidden>
             <div class="command-block">

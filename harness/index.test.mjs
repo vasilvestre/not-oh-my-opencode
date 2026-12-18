@@ -10,11 +10,11 @@ after(() => {
   if (savedLogEnv !== undefined) process.env.OPENCODE_PLUGIN_LOG = savedLogEnv
 })
 
-test('registry mounts the twelve published plugins and excludes the deprecated one', () => {
+test('registry mounts the thirteen published plugins and excludes the deprecated one', () => {
   const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
   const deps = Object.keys(pkg.dependencies).filter((d) => d !== '@vasilvestre/opencode-plugin-kit')
-  assert.equal(deps.length, 12)
-  assert.equal(Object.keys(registry).length, 12)
+  assert.equal(deps.length, 13)
+  assert.equal(Object.keys(registry).length, 13)
   assert.equal(Object.hasOwn(registry, 'background-resumer'), false)
   for (const name of Object.keys(registry)) {
     assert.equal(deps.includes(`@vasilvestre/opencode-${name}`), true, name)
