@@ -1,6 +1,6 @@
 {
   "name": "@vasilvestre/opencode-harness",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "One OpenCode plugin that loads the thirteen vasilvestre OpenCode plugins, with per-plugin options and a disable list.",
   "license": "MIT",
   "author": {
@@ -24,7 +24,7 @@
   },
   "dependencies": {
     "@vasilvestre/opencode-agent-presets": "^0.1.2",
-    "@vasilvestre/opencode-awf": "^0.1.1",
+    "@vasilvestre/opencode-awf": "^0.1.2",
     "@vasilvestre/opencode-comment-checker": "^1.0.3",
     "@vasilvestre/opencode-dream-memory": "^0.5.2",
     "@vasilvestre/opencode-hashline-edit": "^1.2.3",
