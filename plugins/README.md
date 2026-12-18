@@ -40,7 +40,7 @@ edits that file for you.
 | `opencode-lsp` | `@vasilvestre/opencode-lsp` | 0.4.0 | PHP, Python, Rust, Go and TypeScript diagnostics, plus PHP definition, references, hover and Twig, from real language servers |
 | `opencode-shell-guard` | `@vasilvestre/opencode-shell-guard` | 1.2.0 | Rewrites `grep` to `rg`, refuses `sed -i`, moves `cd` to the cwd, stops a repeated command |
 | `opencode-mcp-lazy` | `@vasilvestre/opencode-mcp-lazy` | 1.0.6 | Keeps heavy MCP servers disconnected until the model asks for one |
-| `opencode-awf` | `@vasilvestre/opencode-awf` | 0.2.1 | Runs installed AWF workflows in a dedicated worker subagent, generates skills from them and records uncaught work as proposals |
+| `opencode-awf` | `@vasilvestre/opencode-awf` | 0.2.2 | Runs installed AWF workflows in a dedicated worker subagent, generates skills from them and records uncaught work as proposals |
 
 The default installer excludes `opencode-background-resumer`. OpenCode v2.4+ delivers background results natively. Choose it with `--interactive` if you run an older version.
 
