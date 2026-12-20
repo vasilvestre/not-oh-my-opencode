@@ -100,6 +100,10 @@ const ARMS = {
 
 function job(suiteName, suite, subset, arm, tasks) {
   const parts = ARMS[arm]()
+  // Harbor names registry tasks with the dataset namespace, while suites.json
+  // and the image map use the short name.
+  const namespace = suite.dataset.name.split('/')[0]
+  const taskNames = tasks.map((task) => `${namespace}/${task}`)
   const config = {
     schema_version: 2,
     job_name: `${suiteName}-${subset}-${arm}`,
@@ -126,7 +130,7 @@ function job(suiteName, suite, subset, arm, tasks) {
         env: { OPENCODE_API_KEY: '${OPENCODE_API_KEY}', BENCH_ARM: arm },
       },
     ],
-    datasets: [{ name: suite.dataset.name, ref: suite.dataset.ref, task_names: tasks }],
+    datasets: [{ name: suite.dataset.name, ref: suite.dataset.ref, task_names: taskNames }],
   }
   if (parts.mounts) config.environment = { mounts: parts.mounts }
   if (parts.extra.length) config.extra_instructions = parts.extra
