@@ -223,6 +223,17 @@ export function parseTrial(trialDir) {
 
   const metrics = readJsonl(path.join(trialDir, 'agent', 'harness-metrics.jsonl'))
   const awfRuns = metrics.filter((e) => e.plugin === 'opencode-awf' && e.event === 'run' && e.status === 'started').length
+  // Every plugin event, keyed plugin / event / what it did. A block, a refusal
+  // or a resume makes the model send more requests, so these counts explain
+  // the input growth the fixed prompt does not.
+  const activity = {}
+  for (const e of metrics) {
+    if (typeof e.plugin !== 'string' || e.event === 'setup') continue
+    const plugin = e.plugin.replace(/^@vasilvestre\/(opencode-)?/, '').replace(/^opencode-/, '')
+    const what = e.action ?? e.outcome ?? e.status ?? e.mode ?? ''
+    const key = [plugin, e.event, what].filter(Boolean).join(' / ')
+    activity[key] = (activity[key] ?? 0) + 1
+  }
   const stateDir = path.join(trialDir, 'agent', 'awf-state', 'bench-task')
   const reviewRounds = readText(path.join(stateDir, 'round'))
   const verdict = readText(path.join(stateDir, 'review.verdict'))
@@ -238,6 +249,7 @@ export function parseTrial(trialDir) {
     exceptionType,
     tokens,
     agentSec,
+    activity,
     awf: { runs: awfRuns, reviewRounds: reviewRounds === null ? null : Number(reviewRounds), verdict },
   }
 }

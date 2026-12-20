@@ -223,6 +223,21 @@ if (args.includes('--json')) {
       )
     }
   }
+  const activityArms = arms.filter((arm) => byArm.get(arm).some((t) => Object.keys(t.activity).length))
+  if (activityArms.length) {
+    const keys = new Set()
+    for (const arm of activityArms) for (const t of byArm.get(arm)) for (const key of Object.keys(t.activity)) keys.add(key)
+    const perTrial = (arm, key) => mean(byArm.get(arm).map((t) => t.activity[key] ?? 0))
+    const ranked = [...keys].sort((a, b) => Math.max(...activityArms.map((arm) => perTrial(arm, b))) - Math.max(...activityArms.map((arm) => perTrial(arm, a))))
+    lines.push('')
+    lines.push('## Plugin activity')
+    lines.push('')
+    lines.push('Events per trial from `harness-metrics.jsonl`, setup excluded. A block, a refusal or a resume makes the model send more requests: these rows explain input growth the fixed prompt does not.')
+    lines.push('')
+    lines.push(`| Plugin / event / effect | ${activityArms.join(' | ')} |`)
+    lines.push(`| --- | ${activityArms.map(() => '---:').join(' | ')} |`)
+    for (const key of ranked.slice(0, 25)) lines.push(`| ${key} | ${activityArms.map((arm) => fmt(perTrial(arm, key), 2)).join(' | ')} |`)
+  }
   lines.push('')
   lines.push('## Per task')
   lines.push('')

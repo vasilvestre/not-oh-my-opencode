@@ -45,6 +45,8 @@ The report opens with a **scoreboard**: one row per arm, ranked by score. The sc
 
 **Fixed prompt cost** compares the first request of each arm's trials: the system prompt, tools, skills and task, sent before any work. Its growth over `bare` is what the harness adds to every request. It barely varies between trials, so the smoke run already measures it; use it to price each plugin and skill before the pass rates say whether they earn it.
 
+**Plugin activity** counts each plugin's events per trial from `harness-metrics.jsonl`: blocks, refusals, rewrites, resumes. The fixed prompt explains only part of the harness's input growth; the rest comes from the extra requests these events cause. The local `tasks/overhead.mjs` already prices each plugin's and skill's fixed prompt one by one, so the public suites do not repeat that ablation.
+
 `leaderboard.mjs` builds the same table from every record in `results/history.jsonl`, one section per suite and subset, so models, OpenCode versions and harness commits rank side by side over time. `--latest` keeps the newest record per model, OpenCode version and arm.
 
 - **Pass rate** counts scored trials: passes, failures, agent timeouts and agent errors. A timed-out trial still passes when the verifier accepts its state.

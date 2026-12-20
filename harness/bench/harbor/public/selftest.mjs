@@ -43,7 +43,13 @@ function trial(job, name, { arm, task, reward, exception, input = 1000, cache = 
   if (awfRuns) {
     fs.writeFileSync(
       path.join(dir, 'agent', 'harness-metrics.jsonl'),
-      `${JSON.stringify({ plugin: 'opencode-awf', event: 'run', status: 'started' })}\n`,
+      [
+        { plugin: 'opencode-awf', event: 'run', status: 'started' },
+        { plugin: '@vasilvestre/opencode-shell-guard', event: 'shell', action: 'block', kind: 'repeat' },
+        { plugin: '@vasilvestre/opencode-shell-guard', event: 'setup' },
+      ]
+        .map((e) => `${JSON.stringify(e)}\n`)
+        .join(''),
     )
   }
   if (rounds !== null) {
@@ -92,6 +98,7 @@ assert.equal(t0.tokens.requests, 3)
 assert.equal(t0.tokens.firstRequest, 10, 'first request comes from the parent session')
 assert.equal(t0.agentSec, 100)
 assert.equal(t0.awf.runs, 1)
+assert.deepEqual(t0.activity, { 'awf / run / started': 1, 'shell-guard / shell / block': 1 })
 
 const [lo, hi] = wilson(5, 10)
 assert.ok(lo > 0.23 && lo < 0.24 && hi > 0.76 && hi < 0.77, `wilson(5,10) = ${lo}, ${hi}`)
@@ -126,6 +133,7 @@ assert.equal(json.summary['harness-awf'].firstRequest.median, 10)
 const md = execFileSync(process.execPath, [path.join(HERE, 'report.mjs'), root], { encoding: 'utf8' })
 assert.match(md, /## Scoreboard/)
 assert.match(md, /## Fixed prompt cost/)
+assert.match(md, /\| shell-guard \/ shell \/ block \| 0\.75 \|/)
 assert.match(md, /\| 1 \| `null` \| harness-awf \| \*\*75%\*\*/)
 assert.match(md, /## Paired against `bare`/)
 assert.match(md, /\| a \| 1\/2 \(\+1 dropped\)/)
