@@ -1,4 +1,5 @@
-FROM opencode-harness:local
+ARG BASE_IMAGE=opencode-harness:local
+FROM ${BASE_IMAGE}
 
 # The bench pack is a derived image layer: the base stays the full harness.
 COPY manifest.yaml /opt/awf/workflow-packs/bench/manifest.yaml

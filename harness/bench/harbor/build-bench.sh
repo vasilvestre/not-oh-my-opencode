@@ -3,8 +3,9 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BASE_IMAGE="opencode-harness:local"
-IMAGE="${BENCH_IMAGE:-opencode-harness-bench:local}"
+# build.sh tags the base with IMAGE, so read the same variable.
+BASE_IMAGE="${IMAGE:-opencode-harness:local}"
+BENCH_IMAGE="${BENCH_IMAGE:-opencode-harness-bench:local}"
 PACK_DIR="$HERE/bench-pack"
 
 die() {
@@ -27,5 +28,5 @@ need_dir "$PACK_DIR/workflows"
 need_dir "$PACK_DIR/prompts"
 docker image inspect "$BASE_IMAGE" >/dev/null 2>&1 || die "missing base image: $BASE_IMAGE"
 
-printf 'building %s from %s\n' "$IMAGE" "$PACK_DIR"
-docker build --file "$HERE/Dockerfile.bench" --tag "$IMAGE" "$PACK_DIR"
+printf 'building %s on %s from %s\n' "$BENCH_IMAGE" "$BASE_IMAGE" "$PACK_DIR"
+docker build --file "$HERE/Dockerfile.bench" --build-arg BASE_IMAGE="$BASE_IMAGE" --tag "$BENCH_IMAGE" "$PACK_DIR"
