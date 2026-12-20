@@ -1,0 +1,280 @@
+// Reads Harbor trial directories and computes the statistics the public
+// reports rely on. No model call, no network.
+
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+
+const readJson = (file) => {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'))
+  } catch {
+    return null
+  }
+}
+
+const readJsonl = (file) => {
+  try {
+    return fs
+      .readFileSync(file, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        try {
+          return JSON.parse(line)
+        } catch {
+          return null
+        }
+      })
+      .filter(Boolean)
+  } catch {
+    return []
+  }
+}
+
+const readText = (file) => {
+  try {
+    return fs.readFileSync(file, 'utf8').trim()
+  } catch {
+    return null
+  }
+}
+
+// A trial directory holds result.json and an agent/ or verifier/ directory.
+// A job directory holds result.json too, but no agent/.
+export function findTrials(roots) {
+  const out = []
+  const walk = (dir, depth) => {
+    let entries
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    const names = new Set(entries.map((e) => e.name))
+    if (names.has('result.json') && (names.has('agent') || names.has('verifier'))) {
+      out.push(dir)
+      return
+    }
+    if (depth <= 0) return
+    for (const e of entries) if (e.isDirectory()) walk(path.join(dir, e.name), depth - 1)
+  }
+  for (const root of roots) walk(path.resolve(root), 3)
+  return out.sort()
+}
+
+// Agent-side failures are results: the agent ran out of time, overflowed its
+// context or crashed (a plugin crash is the harness's fault). They count as
+// failures, and the verifier's reward still decides a timed-out trial.
+const AGENT_EXCEPTIONS = new Set([
+  'AgentTimeoutError',
+  'NonZeroAgentExitCodeError',
+  'ContextWindowExceededError',
+  'OutputTokenExceededError',
+  'AgentSafetyRefusalError',
+])
+// Provider failures say nothing about the harness. They are dropped from every
+// rate whatever the reward, so dropping them cannot favour an arm, and they are
+// counted per arm: an arm that sends more requests may hit more of them.
+const PROVIDER_EXCEPTIONS = new Set([
+  'ApiError',
+  'ApiRateLimitError',
+  'ApiUsageLimitError',
+  'ApiInternalServerError',
+  'ApiOverloadedError',
+  'ApiConnectionClosedError',
+  'ApiResponseStalledError',
+  'UnknownApiError',
+  'ApiProviderResourceNotFoundError',
+  'NetworkConnectionError',
+  'AgentAuthenticationError',
+  'ModelNotFoundError',
+  'UnsupportedModelParametersError',
+])
+// Anything else (image pull, container start, agent setup, verifier crash) is
+// infrastructure, dropped and counted the same way.
+
+function sessionTokens(trialDir) {
+  const source = path.join(trialDir, 'agent', 'opencode-v2', 'xdg-data', 'opencode', 'opencode.db')
+  if (!fs.existsSync(source)) return null
+  // Opening a WAL database touches its -shm file; work on a copy so saved
+  // trials stay byte-identical.
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'public-report-'))
+  try {
+    const copy = path.join(tmp, 'opencode.db')
+    fs.copyFileSync(source, copy)
+    for (const s of ['-wal', '-shm']) if (fs.existsSync(source + s)) fs.copyFileSync(source + s, copy + s)
+    const db = new DatabaseSync(copy)
+    try {
+      const sessions = db
+        .prepare('select id, tokens_input, tokens_output, tokens_cache_read, tokens_cache_write from session_v2')
+        .all()
+      let requests = 0
+      try {
+        requests = Number(
+          db.prepare("select count(*) as n from session_message where type = 'assistant'").get().n,
+        )
+      } catch {}
+      const sum = (key) => sessions.reduce((t, s) => t + (Number(s[key]) || 0), 0)
+      const raw = sum('tokens_input')
+      const cacheRead = sum('tokens_cache_read')
+      return {
+        source: 'opencode.db',
+        sessions: sessions.length,
+        requests,
+        input: raw + cacheRead,
+        rawInput: raw,
+        cacheRead,
+        cacheWrite: sum('tokens_cache_write'),
+        output: sum('tokens_output'),
+      }
+    } finally {
+      db.close()
+    }
+  } catch {
+    return null
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+}
+
+export function parseTrial(trialDir) {
+  const result = readJson(path.join(trialDir, 'result.json')) ?? {}
+  const config = readJson(path.join(trialDir, 'config.json')) ?? result.config ?? {}
+  const jobName = path.basename(path.dirname(trialDir))
+  const arm = config?.agent?.env?.BENCH_ARM ?? jobName.replace(/-s\d+$/, '')
+  const task = String(result.task_name ?? path.basename(trialDir).split('__')[0]).replace(/^.*\//, '')
+
+  let reward = result?.verifier_result?.rewards?.reward
+  if (reward === undefined || reward === null) {
+    const text = readText(path.join(trialDir, 'verifier', 'reward.txt'))
+    reward = text === null ? null : Number(text)
+  }
+  const exception = result.exception_info ?? null
+  const exceptionType = exception?.exception_type ?? null
+
+  const hasReward = reward !== null && reward !== undefined && !Number.isNaN(Number(reward))
+  let outcome
+  if (exception && PROVIDER_EXCEPTIONS.has(exceptionType)) outcome = 'provider'
+  else if (exception && !AGENT_EXCEPTIONS.has(exceptionType)) outcome = hasReward ? (Number(reward) >= 1 ? 'pass' : 'fail') : 'infra'
+  else if (!hasReward && !exception) outcome = 'infra'
+  else if (Number(reward) >= 1) outcome = 'pass'
+  else if (exceptionType === 'AgentTimeoutError') outcome = 'timeout'
+  else if (exception) outcome = 'agent-error'
+  else outcome = 'fail'
+
+  const harbor = result.agent_result ?? {}
+  const tokens = sessionTokens(trialDir) ?? {
+    source: 'harbor',
+    sessions: null,
+    requests: null,
+    input: Number(harbor.n_input_tokens ?? 0) || 0,
+    rawInput: null,
+    cacheRead: Number(harbor.n_cache_tokens ?? 0) || 0,
+    cacheWrite: null,
+    output: Number(harbor.n_output_tokens ?? 0) || 0,
+  }
+
+  const t0 = Date.parse(result.agent_execution?.started_at ?? result.started_at ?? '')
+  const t1 = Date.parse(result.agent_execution?.finished_at ?? result.finished_at ?? '')
+  const agentSec = Number.isFinite(t0) && Number.isFinite(t1) ? (t1 - t0) / 1000 : null
+
+  const metrics = readJsonl(path.join(trialDir, 'agent', 'harness-metrics.jsonl'))
+  const awfRuns = metrics.filter((e) => e.plugin === 'opencode-awf' && e.event === 'run' && e.status === 'started').length
+  const stateDir = path.join(trialDir, 'agent', 'awf-state', 'bench-task')
+  const reviewRounds = readText(path.join(stateDir, 'round'))
+  const verdict = readText(path.join(stateDir, 'review.verdict'))
+
+  return {
+    dir: trialDir,
+    job: jobName,
+    arm,
+    task,
+    outcome,
+    pass: outcome === 'pass',
+    reward,
+    exceptionType,
+    tokens,
+    agentSec,
+    awf: { runs: awfRuns, reviewRounds: reviewRounds === null ? null : Number(reviewRounds), verdict },
+  }
+}
+
+// ----------------------------------------------------------------- statistics
+
+export function wilson(passes, n, z = 1.96) {
+  if (n === 0) return [null, null]
+  const p = passes / n
+  const denom = 1 + (z * z) / n
+  const centre = (p + (z * z) / (2 * n)) / denom
+  const half = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / denom
+  return [Math.max(0, centre - half), Math.min(1, centre + half)]
+}
+
+export function quantile(values, q) {
+  const v = values.filter((x) => Number.isFinite(x)).sort((a, b) => a - b)
+  if (v.length === 0) return null
+  const pos = (v.length - 1) * q
+  const lo = Math.floor(pos)
+  const hi = Math.ceil(pos)
+  return v[lo] + (v[hi] - v[lo]) * (pos - lo)
+}
+
+export const mean = (values) => {
+  const v = values.filter((x) => Number.isFinite(x))
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null
+}
+
+export function rng(seed) {
+  let s = seed >>> 0
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0
+    let t = s
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32
+  }
+}
+
+// Paired comparison of two arms over the tasks both ran. The statistic is
+// computed per task, then averaged, so every task weighs the same however many
+// trials it kept. The 95% interval comes from a two-level bootstrap: resample
+// tasks, then trials inside each task, which keeps both task-to-task and
+// trial-to-trial variance in the interval.
+export function pairedBootstrap(byTaskA, byTaskB, statistic, { iterations = 5000, seed = 1 } = {}) {
+  const tasks = [...byTaskA.keys()].filter((t) => byTaskB.has(t) && byTaskA.get(t).length && byTaskB.get(t).length)
+  if (tasks.length === 0) return null
+  const point = statistic(tasks.map((t) => [byTaskA.get(t), byTaskB.get(t)]))
+  const random = rng(seed)
+  const pick = (list) => list[Math.floor(random() * list.length)]
+  const resample = (list) => list.map(() => pick(list))
+  const draws = []
+  for (let i = 0; i < iterations; i += 1) {
+    const sample = resample(tasks).map((t) => [resample(byTaskA.get(t)), resample(byTaskB.get(t))])
+    const value = statistic(sample)
+    if (Number.isFinite(value)) draws.push(value)
+  }
+  return { tasks: tasks.length, point, low: quantile(draws, 0.025), high: quantile(draws, 0.975) }
+}
+
+// Mean over tasks of (pass rate B - pass rate A).
+export const passDelta = (pairs) =>
+  mean(pairs.map(([a, b]) => mean(b.map((t) => (t.pass ? 1 : 0))) - mean(a.map((t) => (t.pass ? 1 : 0)))))
+
+// Ratio of mean tokens B / A, with each task's mean weighted equally.
+export const tokenRatio = (key) => (pairs) => {
+  const a = mean(pairs.map(([x]) => mean(x.map((t) => t.tokens[key]))))
+  const b = mean(pairs.map(([, y]) => mean(y.map((t) => t.tokens[key]))))
+  return a ? b / a : null
+}
+
+export function groupBy(items, key) {
+  const map = new Map()
+  for (const item of items) {
+    const k = key(item)
+    if (!map.has(k)) map.set(k, [])
+    map.get(k).push(item)
+  }
+  return map
+}

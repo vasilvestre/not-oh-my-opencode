@@ -1,0 +1,133 @@
+// Runs one subset of a public suite with every arm interleaved: each sample
+// runs all arms once, in a fresh shuffled order, so drift in the provider's
+// latency or the model's behaviour during the run spreads over the arms
+// instead of landing on one of them.
+//
+// Usage:
+//   node harness/bench/harbor/public/run.mjs <suite> <subset> [--samples N] [--arms a,b] [--seed S] [--run-id ID] [--print]
+//
+// Every job lands in harness/bench/harbor/jobs/public/<run-id>/<arm>-s<N>.
+// --print lists the commands without running them. Run from the repository
+// root with OPENCODE_API_KEY set.
+
+import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+
+const HERE = path.dirname(new URL(import.meta.url).pathname)
+const ROOT = path.resolve(HERE, '../../../..')
+const spec = JSON.parse(fs.readFileSync(path.join(HERE, 'suites.json'), 'utf8'))
+
+const args = process.argv.slice(2)
+const flag = (name) => {
+  const i = args.indexOf(name)
+  return i >= 0 ? args[i + 1] : undefined
+}
+const [suiteName, subset] = args.filter((a, i) => !a.startsWith('--') && !args[i - 1]?.startsWith('--'))
+const suite = spec.suites[suiteName]
+if (!suite || !['smoke', 'calibrate', 'main'].includes(subset)) {
+  console.error('usage: run.mjs <suite> <smoke|calibrate|main> [--samples N] [--arms a,b] [--seed S] [--run-id ID] [--print]')
+  process.exit(2)
+}
+
+const jobFiles = fs
+  .readdirSync(path.join(HERE, 'jobs'))
+  .filter((f) => f.startsWith(`${suiteName}-${subset}-`) && f.endsWith('.json'))
+let arms = jobFiles.map((f) => f.slice(`${suiteName}-${subset}-`.length, -'.json'.length)).sort()
+if (flag('--arms')) arms = flag('--arms').split(',').filter((a) => arms.includes(a))
+if (arms.length === 0) {
+  console.error(`run.mjs: no job files for ${suiteName}-${subset}; run make-jobs.mjs, and calibrate before main`)
+  process.exit(2)
+}
+
+const defaultSamples = subset === 'calibrate' ? suite.calibrationSamples : subset === 'main' ? suite.samples : 1
+const samples = Number(flag('--samples') ?? defaultSamples)
+const runId = flag('--run-id') ?? `${suiteName}-${subset}-${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}`
+const jobsDir = path.join('harness/bench/harbor/jobs/public', runId)
+
+// Small seeded PRNG (mulberry32) so a run's arm order can be replayed.
+let seed = Number(flag('--seed') ?? Date.now() % 2 ** 32) >>> 0
+const seedUsed = seed
+function random() {
+  seed = (seed + 0x6d2b79f5) >>> 0
+  let t = seed
+  t = Math.imul(t ^ (t >>> 15), t | 1)
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+  return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32
+}
+function shuffled(list) {
+  const out = [...list]
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
+}
+
+let plan = []
+for (let s = 1; s <= samples; s += 1) {
+  for (const arm of shuffled(arms)) plan.push({ sample: s, arm })
+}
+
+// Resuming a run (same --run-id) keeps its original order and settings.
+const previous = path.join(ROOT, jobsDir, 'run.json')
+let resumed = null
+if (fs.existsSync(previous)) {
+  resumed = JSON.parse(fs.readFileSync(previous, 'utf8'))
+  if (resumed.suite !== suiteName || resumed.subset !== subset) {
+    console.error(`run.mjs: ${jobsDir} holds ${resumed.suite}/${resumed.subset}, not ${suiteName}/${subset}`)
+    process.exit(2)
+  }
+  plan = resumed.plan
+}
+
+const manifest = resumed ?? {
+  runId,
+  suite: suiteName,
+  subset,
+  arms,
+  samples,
+  seed: seedUsed,
+  model: spec.model,
+  opencodeVersion: spec.opencodeVersion,
+  dataset: suite.dataset,
+  startedAt: new Date().toISOString(),
+  plan,
+}
+
+if (args.includes('--print')) {
+  for (const step of plan) {
+    console.log(
+      `harness/bench/harbor/run-harbor.sh run -c harness/bench/harbor/public/jobs/${suiteName}-${subset}-${step.arm}.json -o ${jobsDir} --job-name ${step.arm}-s${step.sample}`,
+    )
+  }
+  process.exit(0)
+}
+
+if (!process.env.OPENCODE_API_KEY) {
+  console.error('run.mjs: set OPENCODE_API_KEY first')
+  process.exit(2)
+}
+
+fs.mkdirSync(path.join(ROOT, jobsDir), { recursive: true })
+fs.writeFileSync(path.join(ROOT, jobsDir, 'run.json'), `${JSON.stringify(manifest, null, 2)}\n`)
+console.log(`run ${runId}: ${plan.length} job(s), seed ${seedUsed}`)
+
+for (const [index, step] of plan.entries()) {
+  const jobName = `${step.arm}-s${step.sample}`
+  if (fs.existsSync(path.join(ROOT, jobsDir, jobName, 'result.json'))) {
+    console.log(`[${index + 1}/${plan.length}] ${jobName}: already done, skipping`)
+    continue
+  }
+  console.log(`[${index + 1}/${plan.length}] ${jobName}`)
+  const res = spawnSync(
+    path.join(ROOT, 'harness/bench/harbor/run-harbor.sh'),
+    ['run', '-c', `harness/bench/harbor/public/jobs/${suiteName}-${subset}-${step.arm}.json`, '-o', jobsDir, '--job-name', jobName],
+    { cwd: ROOT, stdio: 'inherit', env: process.env },
+  )
+  if (res.status !== 0) console.error(`run.mjs: ${jobName} exited ${res.status}; continuing`)
+}
+
+manifest.finishedAt = new Date().toISOString()
+fs.writeFileSync(path.join(ROOT, jobsDir, 'run.json'), `${JSON.stringify(manifest, null, 2)}\n`)
+console.log(`run ${runId} done. Report: node harness/bench/harbor/public/report.mjs ${jobsDir}`)

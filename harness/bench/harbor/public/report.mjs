@@ -1,0 +1,207 @@
+// Reports one or more public-suite runs: quality and cost per arm, then each
+// arm paired against a baseline arm task by task, with 95% intervals.
+//
+// Usage:
+//   node harness/bench/harbor/public/report.mjs <run-dir>... [--baseline bare]
+//        [--price in=<usd>,cache=<usd>,out=<usd>] [--json] [--record]
+//
+// Prices are dollars per million tokens: raw input, cache read, output.
+// --record appends the summary to public/results/history.jsonl, the durable
+// record that later runs are compared against.
+
+import { execFileSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import {
+  findTrials,
+  groupBy,
+  mean,
+  pairedBootstrap,
+  parseTrial,
+  passDelta,
+  quantile,
+  tokenRatio,
+  wilson,
+} from './lib.mjs'
+
+const HERE = path.dirname(new URL(import.meta.url).pathname)
+const args = process.argv.slice(2)
+const flag = (name) => {
+  const i = args.indexOf(name)
+  return i >= 0 ? args[i + 1] : undefined
+}
+const roots = args.filter((a, i) => !a.startsWith('--') && !['--baseline', '--price'].includes(args[i - 1]))
+if (roots.length === 0) {
+  console.error('usage: report.mjs <run-dir>... [--baseline bare] [--price in=,cache=,out=] [--json] [--record]')
+  process.exit(2)
+}
+
+const price = flag('--price')
+  ? Object.fromEntries(
+      flag('--price')
+        .split(',')
+        .map((kv) => kv.split('='))
+        .map(([k, v]) => [k, Number(v)]),
+    )
+  : null
+const cost = (t) =>
+  price && Number.isFinite(t.tokens.rawInput)
+    ? ((t.tokens.rawInput * (price.in ?? 0) + t.tokens.cacheRead * (price.cache ?? 0) + t.tokens.output * (price.out ?? 0)) /
+      1e6)
+    : null
+
+const trials = findTrials(roots).map(parseTrial)
+if (trials.length === 0) {
+  console.error(`report.mjs: no trial under ${roots.join(', ')}`)
+  process.exit(1)
+}
+const manifests = roots.map((r) => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(r, 'run.json'), 'utf8'))
+  } catch {
+    return null
+  }
+})
+
+const SCORED = new Set(['pass', 'fail', 'timeout', 'agent-error'])
+const byArm = groupBy(trials, (t) => t.arm)
+const arms = [...byArm.keys()].sort()
+const baseline = flag('--baseline') ?? (arms.includes('bare') ? 'bare' : arms[0])
+
+const fmt = (n, digits = 0) => (n === null || n === undefined || !Number.isFinite(n) ? '–' : n.toFixed(digits))
+const k = (n) => (n === null || !Number.isFinite(n) ? '–' : n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e4 ? `${(n / 1e3).toFixed(0)}k` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : n.toFixed(0))
+const pct = (x) => (x === null || !Number.isFinite(x) ? '–' : `${(x * 100).toFixed(0)}%`)
+const signed = (x, unit = 'pt') => (x === null || !Number.isFinite(x) ? '–' : `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)} ${unit}`)
+
+const summary = {}
+for (const arm of arms) {
+  const all = byArm.get(arm)
+  const scored = all.filter((t) => SCORED.has(t.outcome))
+  const passes = scored.filter((t) => t.pass).length
+  const tasks = groupBy(scored, (t) => t.task)
+  const counts = Object.fromEntries(['pass', 'fail', 'timeout', 'agent-error', 'provider', 'infra'].map((o) => [o, all.filter((t) => t.outcome === o).length]))
+  const input = scored.map((t) => t.tokens.input)
+  const output = scored.map((t) => t.tokens.output)
+  const costs = scored.map(cost)
+  summary[arm] = {
+    trials: all.length,
+    scored: scored.length,
+    passes,
+    passRate: scored.length ? passes / scored.length : null,
+    passCI: wilson(passes, scored.length),
+    taskMeanPassRate: mean([...tasks.values()].map((list) => mean(list.map((t) => (t.pass ? 1 : 0))))),
+    tasks: tasks.size,
+    outcomes: counts,
+    input: { median: quantile(input, 0.5), p25: quantile(input, 0.25), p75: quantile(input, 0.75), mean: mean(input), total: input.reduce((a, b) => a + b, 0) },
+    output: { median: quantile(output, 0.5), mean: mean(output), total: output.reduce((a, b) => a + b, 0) },
+    cacheReadShare: mean(scored.map((t) => (t.tokens.input ? t.tokens.cacheRead / t.tokens.input : null))),
+    requests: { median: quantile(scored.map((t) => t.tokens.requests), 0.5) },
+    agentSec: { median: quantile(scored.map((t) => t.agentSec), 0.5) },
+    inputPerPass: passes ? input.reduce((a, b) => a + b, 0) / passes : null,
+    costMean: price ? mean(costs) : null,
+    costPerPass: price && passes ? costs.reduce((a, b) => a + (b ?? 0), 0) / passes : null,
+    awf: {
+      trialsUsingIt: scored.filter((t) => t.awf.runs > 0).length,
+      reviewFailRounds: mean(scored.filter((t) => t.awf.reviewRounds !== null).map((t) => t.awf.reviewRounds)),
+    },
+  }
+}
+
+const paired = {}
+const baseTasks = groupBy((byArm.get(baseline) ?? []).filter((t) => SCORED.has(t.outcome)), (t) => t.task)
+for (const arm of arms) {
+  if (arm === baseline) continue
+  const armTasks = groupBy(byArm.get(arm).filter((t) => SCORED.has(t.outcome)), (t) => t.task)
+  paired[arm] = {
+    passDelta: pairedBootstrap(baseTasks, armTasks, passDelta, { seed: 11 }),
+    inputRatio: pairedBootstrap(baseTasks, armTasks, tokenRatio('input'), { seed: 12 }),
+    outputRatio: pairedBootstrap(baseTasks, armTasks, tokenRatio('output'), { seed: 13 }),
+  }
+}
+
+let commit = null
+try {
+  commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: HERE, encoding: 'utf8' }).trim()
+} catch {}
+const record = {
+  recordedAt: new Date().toISOString(),
+  commit,
+  runs: manifests.map((m, i) => m?.runId ?? path.basename(roots[i])),
+  suite: manifests.find(Boolean)?.suite ?? null,
+  subset: manifests.find(Boolean)?.subset ?? null,
+  model: manifests.find(Boolean)?.model ?? null,
+  opencodeVersion: manifests.find(Boolean)?.opencodeVersion ?? null,
+  baseline,
+  price,
+  summary,
+  paired,
+}
+
+if (args.includes('--json')) {
+  console.log(JSON.stringify(record, null, 2))
+} else {
+  const lines = []
+  lines.push(`# ${record.suite ?? 'public'} ${record.subset ?? ''}: ${record.runs.join(', ')}`)
+  lines.push('')
+  lines.push(`Model \`${record.model}\`, OpenCode ${record.opencodeVersion}, commit ${commit ?? '?'}. Rates count scored trials only: provider and infrastructure failures are listed apart.`)
+  lines.push('')
+  lines.push('## Quality and cost per arm')
+  lines.push('')
+  lines.push(`| Arm | Pass | Pass rate (95% CI) | Task-mean | Timeout | Agent error | Provider | Infra | Input median (p25–p75) | Output median | Input per pass | Agent time median${price ? ' | Cost per pass' : ''} |`)
+  lines.push(`| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |${price ? ' ---: |' : ''}`)
+  for (const arm of arms) {
+    const s = summary[arm]
+    lines.push(
+      `| ${arm} | ${s.passes}/${s.scored} | ${pct(s.passRate)} (${pct(s.passCI[0])}–${pct(s.passCI[1])}) | ${pct(s.taskMeanPassRate)} | ${s.outcomes.timeout} | ${s.outcomes['agent-error']} | ${s.outcomes.provider} | ${s.outcomes.infra} | ${k(s.input.median)} (${k(s.input.p25)}–${k(s.input.p75)}) | ${k(s.output.median)} | ${k(s.inputPerPass)} | ${fmt(s.agentSec.median)} s |${price ? ` $${fmt(s.costPerPass, 3)} |` : ''}`,
+    )
+  }
+  if (Object.keys(paired).length) {
+    lines.push('')
+    lines.push(`## Paired against \`${baseline}\``)
+    lines.push('')
+    lines.push('Each task weighs the same. Intervals: two-level bootstrap over tasks, then trials, 5 000 draws. An interval that crosses 0 (pass) or 1× (tokens) is not a measured difference.')
+    lines.push('')
+    lines.push('| Arm | Tasks | Pass rate change (95% CI) | Input tokens (95% CI) | Output tokens (95% CI) |')
+    lines.push('| --- | ---: | ---: | ---: | ---: |')
+    for (const [arm, p] of Object.entries(paired)) {
+      const r = (x) => (x ? `${fmt(x.point, 2)}× (${fmt(x.low, 2)}–${fmt(x.high, 2)})` : '–')
+      lines.push(
+        `| ${arm} | ${p.passDelta?.tasks ?? 0} | ${p.passDelta ? `${signed(p.passDelta.point)} (${signed(p.passDelta.low)} – ${signed(p.passDelta.high)})` : '–'} | ${r(p.inputRatio)} | ${r(p.outputRatio)} |`,
+      )
+    }
+  }
+  lines.push('')
+  lines.push('## Per task')
+  lines.push('')
+  lines.push(`| Task | ${arms.join(' | ')} |`)
+  lines.push(`| --- | ${arms.map(() => '---:').join(' | ')} |`)
+  const tasks = [...new Set(trials.map((t) => t.task))].sort()
+  for (const task of tasks) {
+    const cells = arms.map((arm) => {
+      const list = (byArm.get(arm) ?? []).filter((t) => t.task === task)
+      const scored = list.filter((t) => SCORED.has(t.outcome))
+      const dropped = list.length - scored.length
+      const tokens = mean(scored.map((t) => t.tokens.input))
+      return list.length ? `${scored.filter((t) => t.pass).length}/${scored.length}${dropped ? ` (+${dropped} dropped)` : ''} · ${k(tokens)}` : '–'
+    })
+    lines.push(`| ${task} | ${cells.join(' | ')} |`)
+  }
+  const awfArms = arms.filter((a) => summary[a].awf.trialsUsingIt > 0)
+  if (awfArms.length) {
+    lines.push('')
+    lines.push('## AWF')
+    lines.push('')
+    for (const arm of awfArms) {
+      const s = summary[arm]
+      lines.push(`- \`${arm}\`: the workflow ran in ${s.awf.trialsUsingIt}/${s.scored} trials; mean review rounds sent back ${fmt(s.awf.reviewFailRounds, 2)}.`)
+    }
+  }
+  console.log(lines.join('\n'))
+}
+
+if (args.includes('--record')) {
+  const file = path.join(HERE, 'results', 'history.jsonl')
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.appendFileSync(file, `${JSON.stringify(record)}\n`)
+  console.error(`report.mjs: appended to ${path.relative(process.cwd(), file)}`)
+}
