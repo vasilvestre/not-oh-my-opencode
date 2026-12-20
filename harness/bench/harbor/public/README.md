@@ -7,8 +7,9 @@ The local suites in `../suite/` use tasks written for this harness, and plain Op
 | `bare` | OpenCode alone: no plugin, no skill, no mount |
 | `harness` | Every harness plugin and the 8 skills, AWF disabled |
 | `harness-awf` | The full harness, and the task routed through the `bench-task` workflow |
+| `harness-no-plain-style` | The `harness` arm without plain-style, its largest fixed prompt cost |
 
-`harness` against `bare` measures the plugins and skills. `harness-awf` against `harness` measures AWF alone. All three arms use the same model, the same pinned OpenCode version (Harbor installs it into the task container) and the same permissions. OpenCode's `websearch` and `webfetch` tools are denied in every arm: in a headless run their approval request cannot be answered and ends the run in an error, and a search could find published solutions. Shell access to the network stays as the task allows.
+`harness` against `bare` measures the plugins and skills. `harness-awf` against `harness` measures AWF alone. `harness-no-plain-style` against `harness` (`report.mjs --baseline harness`) prices plain-style. `run.mjs --arms` picks the arms of a run, so this one stays optional on `main`. All three arms use the same model, the same pinned OpenCode version (Harbor installs it into the task container) and the same permissions. OpenCode's `websearch` and `webfetch` tools are denied in every arm: in a headless run their approval request cannot be answered and ends the run in an error, and a search could find published solutions. Shell access to the network stays as the task allows.
 
 ## Two pools
 

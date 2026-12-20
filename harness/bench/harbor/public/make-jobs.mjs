@@ -72,6 +72,20 @@ const ARMS = {
     skills: ['./skills'],
     extra: [],
   }),
+  // The harness arm without plain-style, the largest fixed prompt cost
+  // (about 2.2k tokens per request on the local overhead task). Paired with
+  // `harness`, it prices plain-style in tokens and in score.
+  'harness-no-plain-style': () => ({
+    plugins: [
+      {
+        package: '/opt/opencode-harness',
+        options: { log: '/logs/agent/harness-metrics.jsonl', disabled: ['awf', 'plain-style'] },
+      },
+    ],
+    mounts: bundleMounts(spec.bundleImage),
+    skills: ['./skills'],
+    extra: [],
+  }),
   // The full harness, with the task routed through bench-task.
   'harness-awf': () => ({
     plugins: [
