@@ -121,6 +121,12 @@ function job(suiteName, suite, subset, arm, tasks) {
         ...(parts.skills.length ? { skills: parts.skills } : {}),
         kwargs: {
           version: spec.opencodeVersion,
+          // OpenCode's web tools ask for approval, and a headless run cannot
+          // answer: the run then ends in an error event (seen on extract-elf).
+          // In these runs the search never worked anyway. A hard deny makes the
+          // tool fail cleanly, the same in every arm, and keeps the agent off
+          // pages that publish benchmark solutions.
+          disable_web_search: true,
           opencode_config: {
             permissions: PERMISSIONS,
             policies: [{ action: 'mcp.use', resource: '*', effect: 'allow' }],

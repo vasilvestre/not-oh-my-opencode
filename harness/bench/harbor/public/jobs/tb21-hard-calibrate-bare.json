@@ -14,6 +14,7 @@
       "model_name": "opencode-go/deepseek-v4.1-flash",
       "kwargs": {
         "version": "2.6.3",
+        "disable_web_search": true,
         "opencode_config": {
           "permissions": [
             {

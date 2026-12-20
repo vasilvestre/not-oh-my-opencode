@@ -17,6 +17,7 @@
       ],
       "kwargs": {
         "version": "2.6.3",
+        "disable_web_search": true,
         "opencode_config": {
           "permissions": [
             {
