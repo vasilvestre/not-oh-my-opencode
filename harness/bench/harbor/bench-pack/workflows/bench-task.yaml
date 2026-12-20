@@ -1,0 +1,129 @@
+# Do one public benchmark task, then review the result against the task text.
+# Public tasks hide their tests, so there is no test step: a worker pass does
+# the task, a second pass checks every requirement of the task text against
+# the machine state, and a failed review sends the worker back at most twice.
+# A marker file taken before the first pass lets the reviewer list every file
+# the work touched, inside or outside the working directory.
+name: bench-task
+version: "1.0.0"
+inputs:
+  - name: dir
+    type: string
+    required: false
+    default: "/app"
+    description: absolute path of the task's working directory
+    validation:
+      pattern: '^/[A-Za-z0-9._/-]*$'
+  - name: task_file
+    type: string
+    required: true
+    description: absolute path of a file that holds the full task text, copied verbatim
+    validation:
+      pattern: '^/[A-Za-z0-9._/-]+$'
+  - name: model
+    type: string
+    required: false
+    default: "opencode-go/deepseek-v4.1-flash"
+    description: model for the work and review agent steps
+    validation:
+      pattern: '^([A-Za-z0-9][A-Za-z0-9._+-]*/[A-Za-z0-9][A-Za-z0-9._:+/@-]*(#[A-Za-z0-9][A-Za-z0-9._:+-]*)?)?$'
+
+states:
+  initial: prepare
+
+  prepare:
+    type: step
+    command: |
+      set -eu
+      run="${STATE_DIR:-/state}/bench-task"
+      rm -rf "$run"
+      mkdir -p "$run"
+      cp '{{.inputs.task_file}}' "$run/TASK.md"
+      [ -s "$run/TASK.md" ] || { echo "empty task file" >&2; exit 1; }
+      : > "$run/marker"
+      echo 0 > "$run/round"
+      printf 'prepared %s\n' "$run"
+    timeout: 60
+    on_success: work
+    on_failure: error
+
+  work:
+    type: agent
+    provider: opencode
+    options:
+      allowed_tools: "Read,Grep,Glob,Write,Edit,Bash"
+      model: "{{.inputs.model}}"
+    prompt_file: "{{.awf.prompts_dir}}/bench-task-work.md"
+    dir: "{{.inputs.dir}}"
+    timeout: 3000
+    on_success: changes
+    on_failure: changes
+
+  changes:
+    type: step
+    command: |
+      set -eu
+      run="${STATE_DIR:-/state}/bench-task"
+      dir='{{.inputs.dir}}'
+      rm -f "$run/review.md" "$run/review.verdict" "$run/review-feedback.md"
+      # Files the work created or changed, capped so a build tree cannot flood
+      # the reviewer's context. Logs, caches and the harness's own state are
+      # not the task's output.
+      find "$dir" /etc /root /usr/local /opt /srv /var/www /home -xdev -type f -newer "$run/marker" \
+        -not -path "${STATE_DIR:-/state}/*" -not -path '/logs/*' -not -path '*/.git/objects/*' \
+        -not -path '*/node_modules/*' -not -path '*/__pycache__/*' -not -path '/root/.cache/*' \
+        -not -path '/root/.harbor/*' -not -path '/root/.npm/*' -not -path '/opt/opencode-harness/*' \
+        2>/dev/null | sort | head -n 300 > "$run/changed.txt" || true
+      printf '%s changed file(s)\n' "$(wc -l < "$run/changed.txt" | tr -d ' ')"
+    timeout: 120
+    on_success: review
+    on_failure: review
+
+  review:
+    type: agent
+    provider: opencode
+    options:
+      allowed_tools: "Read,Grep,Glob,Write,Bash"
+      model: "{{.inputs.model}}"
+    prompt_file: "{{.awf.prompts_dir}}/bench-task-review.md"
+    dir: "{{.inputs.dir}}"
+    timeout: 1200
+    on_success: review_route
+    on_failure: review_route
+
+  review_route:
+    type: step
+    command: |
+      set -eu
+      run="${STATE_DIR:-/state}/bench-task"
+      verdict=""
+      if [ -s "$run/review.verdict" ]; then
+        verdict=$(tr -d '[:space:]' < "$run/review.verdict")
+      fi
+      round=$(cat "$run/round" 2>/dev/null || echo 0)
+      if [ "$verdict" = fail ] && [ "$round" -lt 2 ]; then
+        echo $((round + 1)) > "$run/round"
+        {
+          printf 'A reviewer checked the task text against the machine state and found unmet requirements. Your work is still in place: fix it there.\n\n'
+          cat "$run/review.md" 2>/dev/null || true
+        } > "$run/review-feedback.md"
+        echo "review: fail, sending the agent back"
+        printf 'RETRY\n'
+      else
+        echo "review: ${verdict:-no verdict}, finishing at round $round"
+        printf 'DONE\n'
+      fi
+    timeout: 60
+    transitions:
+      - when: 'states.review_route.Output contains "RETRY"'
+        goto: work
+    on_success: done
+    on_failure: done
+
+  done:
+    type: terminal
+    status: success
+
+  error:
+    type: terminal
+    status: failure

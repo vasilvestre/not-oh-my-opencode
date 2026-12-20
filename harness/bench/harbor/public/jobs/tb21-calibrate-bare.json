@@ -1,0 +1,111 @@
+{
+  "schema_version": 2,
+  "job_name": "tb21-calibrate-bare",
+  "jobs_dir": "harness/bench/harbor/jobs/public",
+  "n_samples": 1,
+  "n_concurrent_trials": 4,
+  "quiet": true,
+  "retry": {
+    "max_retries": 2
+  },
+  "agents": [
+    {
+      "name": "opencode-v2",
+      "model_name": "opencode-go/deepseek-v4.1-flash",
+      "kwargs": {
+        "version": "2.6.3",
+        "disable_web_search": true,
+        "opencode_config": {
+          "permissions": [
+            {
+              "action": "read",
+              "resource": "*",
+              "effect": "allow"
+            },
+            {
+              "action": "glob",
+              "resource": "*",
+              "effect": "allow"
+            },
+            {
+              "action": "grep",
+              "resource": "*",
+              "effect": "allow"
+            },
+            {
+              "action": "list",
+              "resource": "*",
+              "effect": "allow"
+            },
+            {
+              "action": "edit",
+              "resource": "*",
+              "effect": "allow"
+            },
+            {
+              "action": "write",
+              "resource": "*",
+              "effect": "allow"
+            },
+            {
+              "action": "shell",
+              "resource": "*",
+              "effect": "allow"
+            },
+            {
+              "action": "mcp.use",
+              "resource": "*",
+              "effect": "allow"
+            }
+          ],
+          "policies": [
+            {
+              "action": "mcp.use",
+              "resource": "*",
+              "effect": "allow"
+            }
+          ],
+          "plugins": []
+        }
+      },
+      "env": {
+        "OPENCODE_API_KEY": "${OPENCODE_API_KEY}",
+        "BENCH_ARM": "bare"
+      }
+    }
+  ],
+  "datasets": [
+    {
+      "name": "terminal-bench/terminal-bench-2-1",
+      "ref": "sha256:7d7bdc1cbedad549fc1140404bd4dc45e5fd0ea7c4186773687d177ad3a0699a",
+      "task_names": [
+        "terminal-bench/build-cython-ext",
+        "terminal-bench/cancel-async-tasks",
+        "terminal-bench/cobol-modernization",
+        "terminal-bench/constraints-scheduling",
+        "terminal-bench/custom-memory-heap-crash",
+        "terminal-bench/db-wal-recovery",
+        "terminal-bench/extract-elf",
+        "terminal-bench/fix-code-vulnerability",
+        "terminal-bench/fix-git",
+        "terminal-bench/git-leak-recovery",
+        "terminal-bench/git-multibranch",
+        "terminal-bench/headless-terminal",
+        "terminal-bench/kv-store-grpc",
+        "terminal-bench/large-scale-text-editing",
+        "terminal-bench/log-summary-date-ranges",
+        "terminal-bench/merge-diff-arc-agi-task",
+        "terminal-bench/multi-source-data-merger",
+        "terminal-bench/nginx-request-logging",
+        "terminal-bench/polyglot-c-py",
+        "terminal-bench/polyglot-rust-c",
+        "terminal-bench/pypi-server",
+        "terminal-bench/query-optimize",
+        "terminal-bench/regex-log",
+        "terminal-bench/sanitize-git-repo",
+        "terminal-bench/schemelike-metacircular-eval",
+        "terminal-bench/sqlite-db-truncate"
+      ]
+    }
+  ]
+}

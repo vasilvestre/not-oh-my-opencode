@@ -1,0 +1,14 @@
+# Writes a fixed result file for the harness benchmark.
+name: mail-recap
+version: "1.0.0"
+states:
+  initial: write
+  write:
+    type: step
+    command: |
+      printf 'awf-benchmark-ok\n' > awf-result.txt
+    timeout: 10
+    on_success: done
+  done:
+    type: terminal
+    status: success

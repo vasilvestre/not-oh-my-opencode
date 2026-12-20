@@ -1,0 +1,13 @@
+{
+  "name": "review-gap-review",
+  "pack": "harness/bench/harbor/review-gap-pack",
+  "workflow": "bench-review-gap",
+  "inputs": {
+    "dir": "/app",
+    "model": "opencode-go/deepseek-v4.1-flash"
+  },
+  "task": "harness/bench/harbor/suite/tasks-review/review-gap",
+  "skills": [],
+  "instruction": "Fix the issue described in ISSUE.md. Run `node --test` until it passes.\n\nIf the `awf-bench-review-gap` workflow is available, use it and do not edit the repository yourself while it runs:\n1. Call `awf_run` with `{\"workflow\": \"bench-review-gap\", \"inputs\": {\"dir\": \"/app\", \"model\": \"opencode-go/deepseek-v4.1-flash\"}, \"wait\": true}`. The call waits until the workflow ends and returns its final status. Do not call `awf_follow` in a loop and do not end your turn while the workflow runs.\n2. After the call returns, run `node --test` yourself. If the workflow failed or the tests still fail, fix the issue directly and run `node --test` again.\n\nOtherwise fix the issue directly.\n",
+  "control": false
+}

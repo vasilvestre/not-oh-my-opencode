@@ -1,0 +1,150 @@
+// Checks the public-suite tooling on synthetic Harbor trials. No model call,
+// no Docker, no network.
+// Run: node harness/bench/harbor/public/selftest.mjs
+
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { findTrials, pairedBootstrap, parseTrial, passDelta, wilson } from './lib.mjs'
+
+const HERE = path.dirname(new URL(import.meta.url).pathname)
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'public-selftest-'))
+
+function trial(job, name, { arm, task, reward, exception, input = 1000, cache = 0, output = 100, awfRuns = 0, rounds = null }) {
+  const dir = path.join(root, job, name)
+  fs.mkdirSync(path.join(dir, 'agent', 'opencode-v2', 'xdg-data', 'opencode'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'verifier'), { recursive: true })
+  fs.writeFileSync(
+    path.join(dir, 'result.json'),
+    JSON.stringify({
+      task_name: `terminal-bench/${task}`,
+      verifier_result: reward === null ? null : { rewards: { reward } },
+      exception_info: exception ? { exception_type: exception, exception_message: 'x' } : null,
+      agent_execution: { started_at: '2026-12-20T10:00:00Z', finished_at: '2026-12-20T10:01:40Z' },
+    }),
+  )
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ agent: { env: { BENCH_ARM: arm } } }))
+  const db = new DatabaseSync(path.join(dir, 'agent', 'opencode-v2', 'xdg-data', 'opencode', 'opencode.db'))
+  db.exec('create table session_v2 (id text, tokens_input int, tokens_output int, tokens_cache_read int, tokens_cache_write int, time_created int)')
+  db.exec("create table session_message (session_id text, type text, data text, seq int)")
+  db.prepare('insert into session_v2 values (?, ?, ?, ?, ?, ?)').run('s1', input, output, cache, 0, 1)
+  // A worker session created later must not be taken for the parent.
+  db.prepare('insert into session_v2 values (?, ?, ?, ?, ?, ?)').run('w1', 0, 0, 0, 0, 2)
+  db.prepare("insert into session_message values ('w1', 'assistant', ?, 1)").run(JSON.stringify({ tokens: { input: 99999, cache: { read: 0, write: 0 } } }))
+  // Two requests; the second is the larger prompt: input + cache read + cache write.
+  db.prepare("insert into session_message values ('s1', 'assistant', ?, 1)").run(JSON.stringify({ tokens: { input: 10, cache: { read: 0, write: 0 } } }))
+  db.prepare("insert into session_message values ('s1', 'assistant', ?, 2)").run(
+    JSON.stringify({ tokens: { input: Math.floor(input / 2), cache: { read: cache, write: 5 } } }),
+  )
+  db.close()
+  if (awfRuns) {
+    fs.writeFileSync(
+      path.join(dir, 'agent', 'harness-metrics.jsonl'),
+      [
+        { plugin: 'opencode-awf', event: 'run', status: 'started' },
+        { plugin: '@vasilvestre/opencode-shell-guard', event: 'shell', action: 'block', kind: 'repeat' },
+        { plugin: '@vasilvestre/opencode-shell-guard', event: 'setup' },
+      ]
+        .map((e) => `${JSON.stringify(e)}\n`)
+        .join(''),
+    )
+  }
+  if (rounds !== null) {
+    fs.mkdirSync(path.join(dir, 'agent', 'awf-state', 'bench-task'), { recursive: true })
+    fs.writeFileSync(path.join(dir, 'agent', 'awf-state', 'bench-task', 'round'), String(rounds))
+  }
+  return dir
+}
+
+// Job directories also hold result.json; they must not count as trials.
+fs.mkdirSync(path.join(root, 'bare-s1'), { recursive: true })
+fs.writeFileSync(path.join(root, 'bare-s1', 'result.json'), '{}')
+
+// bare: a passes 1/2, b passes 0/2, c passes 2/2. harness-awf: a 2/2, b 1/2, c 2/2, at twice the tokens.
+const plan = [
+  ['a', [1, 0], [1, 1]],
+  ['b', [0, 0], [1, 0]],
+  ['c', [1, 1], [1, 1]],
+]
+for (const [task, bare, awf] of plan) {
+  bare.forEach((reward, i) => trial(`bare-s${i + 1}`, `${task}__b${i}`, { arm: 'bare', task, reward }))
+  awf.forEach((reward, i) =>
+    trial(`harness-awf-s${i + 1}`, `${task}__h${i}`, { arm: 'harness-awf', task, reward, input: 2000, cache: 1500, output: 200, awfRuns: 1, rounds: 1 }),
+  )
+}
+// Dropped trials: a provider failure with reward 1 must not count as a pass,
+// an image pull failure without reward must not count at all.
+trial('bare-s3', 'a__p', { arm: 'bare', task: 'a', reward: 1, exception: 'ApiRateLimitError' })
+trial('bare-s3', 'b__i', { arm: 'bare', task: 'b', reward: null, exception: 'EnvironmentStartError' })
+// An agent timeout is a failure unless the verifier still passes it.
+trial('harness-awf-s3', 'c__t', { arm: 'harness-awf', task: 'c', reward: 1, exception: 'AgentTimeoutError', input: 2000, cache: 1500 })
+trial('harness-awf-s3', 'b__t', { arm: 'harness-awf', task: 'b', reward: 0, exception: 'AgentTimeoutError', input: 2000, cache: 1500 })
+
+const trials = findTrials([root]).map(parseTrial)
+assert.equal(trials.length, 16, 'job directories are not trials')
+const outcome = (name) => trials.find((t) => t.dir.endsWith(name)).outcome
+assert.equal(outcome('a__p'), 'provider')
+assert.equal(outcome('b__i'), 'infra')
+assert.equal(outcome('c__t'), 'pass')
+assert.equal(outcome('b__t'), 'timeout')
+const t0 = trials.find((t) => t.dir.endsWith('a__h0'))
+assert.equal(t0.arm, 'harness-awf')
+assert.equal(t0.task, 'a')
+assert.equal(t0.tokens.input, 3500, 'input counts cache reads')
+assert.equal(t0.tokens.requests, 3)
+assert.equal(t0.tokens.firstRequest, 10, 'first request comes from the parent session')
+assert.equal(t0.agentSec, 100)
+assert.equal(t0.awf.runs, 1)
+assert.deepEqual(t0.activity, { 'awf / run / started': 1, 'shell-guard / shell / block / repeat': 1 })
+
+const [lo, hi] = wilson(5, 10)
+assert.ok(lo > 0.23 && lo < 0.24 && hi > 0.76 && hi < 0.77, `wilson(5,10) = ${lo}, ${hi}`)
+assert.deepEqual(wilson(0, 0), [null, null])
+
+const byTask = (arm) => {
+  const m = new Map()
+  for (const t of trials.filter((x) => x.arm === arm && ['pass', 'fail', 'timeout'].includes(x.outcome))) {
+    if (!m.has(t.task)) m.set(t.task, [])
+    m.get(t.task).push(t)
+  }
+  return m
+}
+const delta = pairedBootstrap(byTask('bare'), byTask('harness-awf'), passDelta, { iterations: 500 })
+// bare: a 1/2, b 0/2, c 2/2 -> per-task 0.5, 0, 1. awf: a 1, b 1/3, c 1 -> mean delta (0.5 + 1/3 + 0) / 3.
+assert.ok(Math.abs(delta.point - (0.5 + 1 / 3) / 3) < 1e-9, `paired delta ${delta.point}`)
+assert.ok(delta.low <= delta.point && delta.point <= delta.high)
+
+const json = JSON.parse(execFileSync(process.execPath, [path.join(HERE, 'report.mjs'), root, '--json', '--price', 'in=1,cache=0.1,out=2'], { encoding: 'utf8' }))
+assert.equal(json.baseline, 'bare')
+assert.equal(json.summary.bare.scored, 6)
+assert.equal(json.summary.bare.outcomes.provider, 1)
+assert.equal(json.summary.bare.outcomes.infra, 1)
+assert.equal(json.summary['harness-awf'].passes, 6)
+assert.equal(json.summary['harness-awf'].scored, 8)
+assert.equal(json.summary['harness-awf'].outcomes.timeoutAll, 2)
+assert.equal(json.summary['harness-awf'].outcomes.timeoutPassed, 1)
+assert.equal(json.summary['harness-awf'].awf.trialsUsingIt, 6)
+assert.ok(Math.abs(json.paired['harness-awf'].inputRatio.point - 3.5) < 1e-9)
+assert.equal(json.summary['harness-awf'].peakContext.max, 99999)
+assert.equal(json.summary['harness-awf'].firstRequest.median, 10)
+const md = execFileSync(process.execPath, [path.join(HERE, 'report.mjs'), root], { encoding: 'utf8' })
+assert.match(md, /## Scoreboard/)
+assert.match(md, /## Fixed prompt cost/)
+assert.match(md, /\| shell-guard \/ shell \/ block \/ repeat \| 0\.75 \|/)
+assert.match(md, /\| 1 \| `null` \| harness-awf \| \*\*75%\*\*/)
+assert.match(md, /## Paired against `bare`/)
+assert.match(md, /\| a \| 1\/2 \(\+1 dropped\)/)
+
+const history = path.join(root, 'history.jsonl')
+fs.writeFileSync(history, `${JSON.stringify({ ...json, model: 'm', suite: 'tb21', subset: 'main' })}\n`)
+const board = execFileSync(process.execPath, [path.join(HERE, 'leaderboard.mjs'), '--history', history], { encoding: 'utf8' })
+assert.match(board, /## tb21 \/ main/)
+assert.match(board, /\| 1 \| `m` \| harness-awf \| \*\*75\.0%\*\*/)
+assert.match(board, /\| 2 \| `m` \| bare \| \*\*50\.0%\*\*/)
+
+if (!process.env.KEEP) fs.rmSync(root, { recursive: true, force: true })
+else console.log(root)
+console.log('public selftest: ok')

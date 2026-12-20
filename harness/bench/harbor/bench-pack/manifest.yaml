@@ -1,0 +1,9 @@
+name: bench
+version: "0.1.0"
+description: fix-and-review loops for the harness A/B suites (bench-fix for the local suites, bench-task for public tasks)
+author: harness-bench
+license: MIT
+awf_version: ">=0.13.1"
+workflows:
+  - bench-fix
+  - bench-task

@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# This host's Docker Desktop hangs the `docker start` HTTP response even though
+# the container starts. `docker compose up --wait` therefore never returns and
+# Harbor blocks before the agent runs. This wrapper runs the real compose
+# command in the background, waits until the project's containers are running
+# and executable, then returns success. Every other docker call is passed
+# through unchanged.
+set -euo pipefail
+
+REAL_DOCKER="${HARBOR_REAL_DOCKER:-/usr/bin/docker}"
+
+if [ "${1:-}" != "compose" ]; then
+  exec "$REAL_DOCKER" "$@"
+fi
+
+is_up=0
+project=""
+args=("$@")
+i=1
+while [ "$i" -lt "${#args[@]}" ]; do
+  arg="${args[$i]}"
+  case "$arg" in
+    up) is_up=1 ;;
+    --project-name | -p)
+      i=$((i + 1))
+      project="${args[$i]:-}"
+      ;;
+    --project-name=*) project="${arg#*=}" ;;
+  esac
+  i=$((i + 1))
+done
+
+if [ "$is_up" -ne 1 ] || [ -z "$project" ]; then
+  exec "$REAL_DOCKER" "$@"
+fi
+
+log="$(mktemp)"
+( timeout 30 "$REAL_DOCKER" "$@" >"$log" 2>&1 ) &
+pid=$!
+
+ready=0
+for _ in $(seq 1 300); do
+  if ! kill -0 "$pid" 2>/dev/null; then
+    code=0
+    wait "$pid" || code=$?
+    if [ "$code" -ne 0 ]; then
+      cat "$log" >&2
+      rm -f "$log"
+      exit "$code"
+    fi
+    ready=1
+    break
+  fi
+
+  total="$("$REAL_DOCKER" ps -aq --filter "label=com.docker.compose.project=$project" 2>/dev/null | wc -l)"
+  running="$("$REAL_DOCKER" ps -q --filter "label=com.docker.compose.project=$project" --filter status=running 2>/dev/null | wc -l)"
+  if [ "$total" -gt 0 ] && [ "$total" -eq "$running" ]; then
+    cid="$("$REAL_DOCKER" ps -q --filter "label=com.docker.compose.project=$project" --filter status=running 2>/dev/null | head -n 1)"
+    if [ -n "$cid" ] && timeout 2 "$REAL_DOCKER" exec "$cid" true >/dev/null 2>&1; then
+      ready=1
+      break
+    fi
+  fi
+  sleep 0.2
+done
+
+if [ "$ready" -ne 1 ]; then
+  cat "$log" >&2
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  rm -f "$log"
+  echo "docker-shim: compose up for project $project did not become ready" >&2
+  exit 1
+fi
+
+kill "$pid" 2>/dev/null || true
+wait "$pid" 2>/dev/null || true
+rm -f "$log"
+exit 0

@@ -91,6 +91,14 @@ Each plugin README documents its own options.
 - Do not mount a plugin both through the harness and as its own package. Both
   copies run their hooks.
 
+## Benchmark
+
+The repository carries a local A/B benchmark for the plugins and skills in
+[`bench/README.md`](bench/README.md). It runs `opencode --standalone run
+--archived` against fixture tasks with one `XDG_CONFIG_HOME` replica per arm.
+It is not part of the published npm package, and it needs `harness/node_modules`
+from the install command below.
+
 ## Test and release
 
 ```sh

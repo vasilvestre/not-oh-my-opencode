@@ -1,0 +1,8 @@
+{
+  "module": "esm",
+  "extension": ".mjs",
+  "rules": {
+    "no-default-export": true,
+    "explicit-import-extension": true
+  }
+}

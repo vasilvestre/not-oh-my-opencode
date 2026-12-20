@@ -1,0 +1,24 @@
+schema_version: 2
+job_name: opencode-harness-smoke
+jobs_dir: harness/bench/harbor/jobs
+n_concurrent_trials: 1
+agents:
+  - name: opencode-v2
+    model_name: opencode-go/deepseek-v4.1-flash
+    kwargs:
+      skip_install: true
+      opencode_config:
+        plugins:
+          - package: /opt/opencode-harness
+            options:
+              log: /logs/agent/harness-metrics.jsonl
+              plugins:
+                awf:
+                  packsDir: /opt/awf/workflow-packs
+                  dotsHome: /opt/opencode-dots
+                  workflowsDir: /opt/opencode-dots/workflows
+                  stateDir: /tmp/awf-state
+    env:
+      OPENCODE_API_KEY: "${OPENCODE_API_KEY}"
+tasks:
+  - path: harness/bench/harbor/tasks/smoke

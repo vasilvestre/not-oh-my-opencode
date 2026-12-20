@@ -1,0 +1,10 @@
+{
+  "name": "tiny-cli",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A small Node.js CLI that prints a greeting.",
+  "type": "module",
+  "bin": {
+    "tiny": "./bin/tiny.mjs"
+  }
+}

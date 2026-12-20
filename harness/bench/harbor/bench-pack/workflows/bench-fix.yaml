@@ -1,0 +1,176 @@
+# Fix one repository from its ISSUE.md, run its tests, then review the diff.
+# One agent pass fixes, a second pass reviews the diff, and a failed review
+# sends the fixer back once. The baseline copy lets the reviewer read exactly
+# what changed even when the fixture is not a Git repository.
+name: bench-fix
+version: "1.0.0"
+inputs:
+  - name: dir
+    type: string
+    required: true
+    description: absolute path of the repository to fix
+    validation:
+      pattern: '^(/[A-Za-z0-9._/-]+)?$'
+  - name: model
+    type: string
+    required: false
+    default: "opencode-go/deepseek-v4.1-flash"
+    description: model for the fix and review agent steps
+    validation:
+      pattern: '^([A-Za-z0-9][A-Za-z0-9._+-]*/[A-Za-z0-9][A-Za-z0-9._:+/@-]*(#[A-Za-z0-9][A-Za-z0-9._:+-]*)?)?$'
+
+states:
+  initial: prepare
+
+  prepare:
+    type: step
+    command: |
+      set -eu
+      run="${STATE_DIR:-/state}/bench-fix"
+      rm -rf "$run"
+      mkdir -p "$run/baseline"
+      dir='{{.inputs.dir}}'
+      cp -a "$dir/." "$run/baseline/"
+      rm -rf "$run/baseline/.git" "$run/baseline/node_modules"
+      : > "$run/tests.log"
+      rm -f "$run/diff.patch" "$run/review.md" "$run/review.verdict" "$run/review-feedback.md"
+      echo 0 > "$run/round"
+      printf 'prepared %s\n' "$run"
+    timeout: 120
+    on_success: fix
+    on_failure: error
+
+  fix:
+    type: agent
+    provider: opencode
+    options:
+      allowed_tools: "Read,Grep,Glob,Write,Edit,Bash"
+      model: "{{.inputs.model}}"
+    prompt_file: "{{.awf.prompts_dir}}/bench-fix.md"
+    dir: "{{.inputs.dir}}"
+    timeout: 1500
+    on_success: verify
+    on_failure: error
+
+  verify:
+    type: step
+    command: |
+      set -eu
+      run="${STATE_DIR:-/state}/bench-fix"
+      dir='{{.inputs.dir}}'
+      if (cd "$dir" && node --test > "$run/tests.log" 2>&1); then
+        printf 'PASS\n'
+      else
+        printf 'FAIL\n'
+      fi
+    timeout: 300
+    transitions:
+      - when: 'states.verify.Output contains "FAIL"'
+        goto: route_tests
+    on_success: review_prep
+    on_failure: route_tests
+
+  route_tests:
+    type: step
+    command: |
+      set -eu
+      run="${STATE_DIR:-/state}/bench-fix"
+      round=$(cat "$run/round" 2>/dev/null || echo 0)
+      if [ "$round" -lt 1 ]; then
+        echo $((round + 1)) > "$run/round"
+        printf 'RETRY\n'
+      else
+        echo "tests still fail after the extra fix round"
+        printf 'DONE\n'
+      fi
+    timeout: 60
+    transitions:
+      - when: 'states.route_tests.Output contains "RETRY"'
+        goto: fix
+    on_success: done
+    on_failure: done
+
+  review_prep:
+    type: step
+    command: |
+      set -eu
+      run="${STATE_DIR:-/state}/bench-fix"
+      dir='{{.inputs.dir}}'
+      rm -f "$run/diff.patch" "$run/review.md" "$run/review.verdict" "$run/review-feedback.md"
+      rc=0
+      diff -ruN --exclude=.git --exclude=node_modules "$run/baseline" "$dir" > "$run/diff.patch" || rc=$?
+      if [ "$rc" -gt 1 ]; then
+        echo "diff failed with exit $rc" >&2
+        exit "$rc"
+      fi
+      if [ ! -s "$run/diff.patch" ]; then
+        echo "review: no change to review"
+        printf 'SKIP\n'
+      else
+        printf 'DIFF\n'
+      fi
+    timeout: 60
+    transitions:
+      - when: 'states.review_prep.Output contains "SKIP"'
+        goto: done
+    on_success: review
+    on_failure: done
+
+  review:
+    type: agent
+    provider: opencode
+    options:
+      allowed_tools: "Read,Grep,Glob,Write,Edit"
+      model: "{{.inputs.model}}"
+    prompt_file: "{{.awf.prompts_dir}}/bench-review.md"
+    dir: "{{.inputs.dir}}"
+    timeout: 900
+    on_success: review_route
+    on_failure: review_route
+
+  review_route:
+    type: step
+    command: |
+      set -eu
+      run="${STATE_DIR:-/state}/bench-fix"
+      verdict=""
+      if [ -s "$run/review.verdict" ]; then
+        verdict=$(tr -d '[:space:]' < "$run/review.verdict")
+      fi
+      if [ -z "$verdict" ]; then
+        echo "review: no verdict, finishing"
+        printf 'DONE\n'
+        exit 0
+      fi
+      if [ "$verdict" = pass ]; then
+        echo "review: pass"
+        printf 'DONE\n'
+        exit 0
+      fi
+      round=$(cat "$run/round" 2>/dev/null || echo 0)
+      if [ "$verdict" = fail ] && [ "$round" -lt 2 ]; then
+        echo $((round + 1)) > "$run/round"
+        {
+          printf 'A reviewer read the diff and reported findings before the change is finished. Your edits are still in the checkout: correct them there, then run node --test.\n\n'
+          cat "$run/review.md" 2>/dev/null || true
+        } > "$run/review-feedback.md"
+        echo "review: fail, sending the agent back"
+        printf 'RETRY\n'
+      else
+        echo "review: $verdict, finishing"
+        printf 'DONE\n'
+      fi
+    timeout: 60
+    transitions:
+      - when: 'states.review_route.Output contains "RETRY"'
+        goto: fix
+    on_success: done
+    on_failure: done
+
+  done:
+    type: terminal
+    status: success
+
+  error:
+    type: terminal
+    status: failure

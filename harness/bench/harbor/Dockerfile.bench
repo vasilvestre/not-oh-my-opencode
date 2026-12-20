@@ -1,0 +1,17 @@
+ARG BASE_IMAGE=opencode-harness:local
+FROM ${BASE_IMAGE}
+
+# The bench pack is a derived image layer: the base stays the full harness.
+COPY manifest.yaml /opt/awf/workflow-packs/bench/manifest.yaml
+COPY workflows/ /opt/awf/workflow-packs/bench/workflows/
+COPY prompts/ /opt/awf/workflow-packs/bench/prompts/
+
+# awf reads the pack from its storage directory in /root and from the project
+# directory, so keep real copies in all three places like the base pack.
+RUN set -eu; \
+    mkdir -p /root/.local/share/awf/workflow-packs /app/.awf/workflow-packs; \
+    cp -a /opt/awf/workflow-packs/bench /root/.local/share/awf/workflow-packs/bench; \
+    cp -a /opt/awf/workflow-packs/bench /app/.awf/workflow-packs/bench; \
+    awf workflow list --format json | jq -e 'any(.[]; .name == "bench" and (.workflows | index("bench-fix")) != null and (.workflows | index("bench-task")) != null)' >/dev/null; \
+    awf workflow list; \
+    awf workflow info bench
