@@ -181,12 +181,18 @@ for (const [suiteName, suite] of Object.entries(spec.suites)) {
     ['smoke', suite.smoke, Object.keys(ARMS)],
     // Calibration measures headroom on plain OpenCode only.
     ['calibrate', suite.pool, ['bare']],
-    ['main', suite.frozen, Object.keys(ARMS)],
+    // The verdict: plain OpenCode, the harness, the harness with AWF.
+    ['main', suite.frozen, ['bare', 'harness', 'harness-awf']],
+    // One component removed at a time, on short frozen tasks where a fixed
+    // prompt difference shows with few trials. Paired with `harness`.
+    // Generated once the frozen list exists, like main.
+    ['ablation', suite.frozen?.length ? suite.ablation : [], ['harness', 'harness-no-hint', 'harness-no-plain-style']],
   ]
   for (const [subset, tasks, arms] of subsets) {
     if (!tasks?.length) continue
     for (const task of tasks) {
       if (!suite.pool.includes(task)) throw new Error(`${suiteName}.${subset}: ${task} is not in the pool`)
+      if (subset === 'ablation' && !suite.frozen.includes(task)) throw new Error(`${suiteName}.ablation: ${task} is not frozen`)
     }
     for (const arm of arms) {
       const file = `${suiteName}-${subset}-${arm}.json`

@@ -134,7 +134,20 @@
       "smoke": [],
       "frozen": [],
       "calibrationSamples": 3,
-      "samples": 5
+      "samples": 3,
+      "ablation": [
+        "break-filter-js-from-html",
+        "sparql-university",
+        "bn-fit-modify",
+        "feal-differential-cryptanalysis",
+        "password-recovery",
+        "write-compressor",
+        "feal-linear-cryptanalysis",
+        "circuit-fibsqrt",
+        "adaptive-rejection-sampler",
+        "model-extraction-relu-logits"
+      ],
+      "ablationSamples": 3
     }
   }
 }

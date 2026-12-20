@@ -36,7 +36,8 @@ Each public task brings its own image. The harness arms mount the harness from t
 3. **Smoke** one task on every arm, to see the harness load and the workflow run: `node harness/bench/harbor/public/run.mjs tb21 smoke`. Read `agent/harness-metrics.jsonl` and `agent/awf-state/` in the trials.
 4. **Calibrate** on plain OpenCode, 3 samples per pool task: `node harness/bench/harbor/public/run.mjs tb21 calibrate`.
 5. **Freeze** the subset: `node harness/bench/harbor/public/calibrate.mjs tb21-hard harness/bench/harbor/jobs/public/<run-id> --write`. The default `cost` mode keeps every task except those whose median input exceeds `--max-input` (4M tokens), and prints the main run's token budget. `--mode headroom` keeps only the tasks plain OpenCode passes sometimes, the only ones that can show a pass-rate gain; it needs at least 8 of them. Commit `suites.json` and `jobs/`. After that, leave the frozen list alone: a new list cannot be compared with earlier records.
-6. **Measure** the frozen subset, 5 samples per task and arm: `node harness/bench/harbor/public/run.mjs tb21 main`.
+6. **Measure** the frozen subset on `bare`, `harness` and `harness-awf`, `samples` per task and arm (3 on `tb21-hard`): `node harness/bench/harbor/public/run.mjs tb21-hard main`.
+6b. **Ablate** on the short frozen tasks listed under `ablation` in `suites.json`: `harness`, `harness-no-hint` and `harness-no-plain-style`, `ablationSamples` each: `node harness/bench/harbor/public/run.mjs tb21-hard ablation`, then `report.mjs … --baseline harness`. A fixed prompt difference shows with few trials on short tasks, so the ablation stays cheap.
 7. **Report**: `node harness/bench/harbor/public/report.mjs harness/bench/harbor/jobs/public/<run-id> --price in=<usd>,cache=<usd>,out=<usd> --record`. Commit `results/history.jsonl`, then `node harness/bench/harbor/public/leaderboard.mjs` shows every recorded run.
 
 Each sample runs every arm once, in a shuffled order, so a provider slowdown during the run spreads over the arms. A run stopped halfway resumes with the same `--run-id`: finished jobs are skipped and the order is kept. `--print` lists the Harbor commands without running them.
@@ -84,7 +85,7 @@ With 15 frozen tasks and 5 samples per arm, each arm has 75 trials. A pass-rate 
 | File | Purpose |
 | --- | --- |
 | `suites.json` | Model, OpenCode version, dataset pin, task pool, images, frozen subset, sample counts |
-| `make-jobs.mjs` | Writes `jobs/*.json`; `--check` fails on drift |
+| `make-jobs.mjs` | Writes `jobs/*.json` for smoke (every arm), calibrate (`bare`), main (`bare`, `harness`, `harness-awf`) and ablation; `--check` fails on drift |
 | `jobs/` | Generated Harbor job files, one per suite, subset and arm |
 | `check-images.sh` | Checks the bundle mount and validates the bench workflows in every task image, no model call |
 | `run.mjs` | Runs a subset with interleaved arms |

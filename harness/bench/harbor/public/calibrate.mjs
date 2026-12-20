@@ -16,7 +16,7 @@
 // Usage:
 //   node harness/bench/harbor/public/calibrate.mjs <suite> <run-dir>...
 //        [--mode cost|headroom] [--max-input 4000000] [--min 0.2] [--max 0.8]
-//        [--arms 5] [--write]
+//        [--arms 3] [--write]
 //
 // --arms only sizes the budget estimate of the main run. --write stores the
 // frozen list in suites.json and regenerates the jobs. Freeze once, then leave
@@ -41,13 +41,13 @@ const spec = JSON.parse(fs.readFileSync(SPEC, 'utf8'))
 const suite = spec.suites[suiteName]
 const mode = flag('--mode', 'cost')
 if (!suite || roots.length === 0 || !['cost', 'headroom'].includes(mode)) {
-  console.error('usage: calibrate.mjs <suite> <run-dir>... [--mode cost|headroom] [--max-input N] [--min 0.2] [--max 0.8] [--arms 5] [--write]')
+  console.error('usage: calibrate.mjs <suite> <run-dir>... [--mode cost|headroom] [--max-input N] [--min 0.2] [--max 0.8] [--arms 3] [--write]')
   process.exit(2)
 }
 const min = Number(flag('--min', 0.2))
 const max = Number(flag('--max', 0.8))
 const maxInput = Number(flag('--max-input', 4_000_000))
-const arms = Number(flag('--arms', 5))
+const arms = Number(flag('--arms', 3))
 
 const SCORED = new Set(['pass', 'fail', 'timeout', 'agent-error'])
 const trials = findTrials(roots)
@@ -113,6 +113,8 @@ if (args.includes('--write')) {
     process.exit(1)
   }
   suite.frozen = frozen.map((r) => r.task)
+  // An ablation list must stay inside the frozen list.
+  if (Array.isArray(suite.ablation)) suite.ablation = suite.ablation.filter((t) => suite.frozen.includes(t))
   suite.frozenBy = { mode, maxInput, ...(mode === 'headroom' ? { min, max } : {}) }
   fs.writeFileSync(SPEC, `${JSON.stringify(spec, null, 2)}\n`)
   if (!process.env.PUBLIC_SUITES) execFileSync(process.execPath, [path.join(HERE, 'make-jobs.mjs')], { stdio: 'inherit' })

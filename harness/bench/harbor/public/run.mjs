@@ -25,8 +25,8 @@ const flag = (name) => {
 }
 const [suiteName, subset] = args.filter((a, i) => !a.startsWith('--') && !args[i - 1]?.startsWith('--'))
 const suite = spec.suites[suiteName]
-if (!suite || !['smoke', 'calibrate', 'main'].includes(subset)) {
-  console.error('usage: run.mjs <suite> <smoke|calibrate|main> [--samples N] [--arms a,b] [--seed S] [--run-id ID] [--print]')
+if (!suite || !['smoke', 'calibrate', 'main', 'ablation'].includes(subset)) {
+  console.error('usage: run.mjs <suite> <smoke|calibrate|main|ablation> [--samples N] [--arms a,b] [--seed S] [--run-id ID] [--print]')
   process.exit(2)
 }
 
@@ -36,11 +36,12 @@ const jobFiles = fs
 let arms = jobFiles.map((f) => f.slice(`${suiteName}-${subset}-`.length, -'.json'.length)).sort()
 if (flag('--arms')) arms = flag('--arms').split(',').filter((a) => arms.includes(a))
 if (arms.length === 0) {
-  console.error(`run.mjs: no job files for ${suiteName}-${subset}; run make-jobs.mjs, and calibrate before main`)
+  console.error(`run.mjs: no job files for ${suiteName}-${subset}; run make-jobs.mjs, and calibrate before main or ablation`)
   process.exit(2)
 }
 
-const defaultSamples = subset === 'calibrate' ? suite.calibrationSamples : subset === 'main' ? suite.samples : 1
+const defaultSamples =
+  subset === 'calibrate' ? suite.calibrationSamples : subset === 'main' ? suite.samples : subset === 'ablation' ? (suite.ablationSamples ?? suite.samples) : 1
 const samples = Number(flag('--samples') ?? defaultSamples)
 const runId = flag('--run-id') ?? `${suiteName}-${subset}-${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}`
 const jobsDir = path.join('harness/bench/harbor/jobs/public', runId)
