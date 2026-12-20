@@ -65,7 +65,7 @@ With 15 frozen tasks and 5 samples per arm, each arm has 75 trials. A pass-rate 
 | `suites.json` | Model, OpenCode version, dataset pin, task pool, images, frozen subset, sample counts |
 | `make-jobs.mjs` | Writes `jobs/*.json`; `--check` fails on drift |
 | `jobs/` | Generated Harbor job files, one per suite, subset and arm |
-| `check-images.sh` | Checks the bundle mount in every task image, no model call |
+| `check-images.sh` | Checks the bundle mount and validates the bench workflows in every task image, no model call |
 | `run.mjs` | Runs a subset with interleaved arms |
 | `calibrate.mjs` | Picks the frozen subset from a calibration run |
 | `report.mjs` | Scoreboard, quality, cost and paired comparison; `--record` appends to the history |
