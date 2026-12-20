@@ -35,13 +35,24 @@ Each public task brings its own image. The harness arms mount the harness from t
 2. **Check** every task image, no model call: `./harness/bench/harbor/public/check-images.sh tb21`. Drop a failing task from the pool before going on.
 3. **Smoke** one task on every arm, to see the harness load and the workflow run: `node harness/bench/harbor/public/run.mjs tb21 smoke`. Read `agent/harness-metrics.jsonl` and `agent/awf-state/` in the trials.
 4. **Calibrate** on plain OpenCode, 3 samples per pool task: `node harness/bench/harbor/public/run.mjs tb21 calibrate`.
-5. **Freeze** the tasks plain OpenCode passes only sometimes: `node harness/bench/harbor/public/calibrate.mjs tb21 harness/bench/harbor/jobs/public/<run-id> --write`. A task it always passes or always fails cannot show a quality difference. Commit `suites.json` and `jobs/`. After that, leave the frozen list alone: a new list cannot be compared with earlier records.
+5. **Freeze** the subset: `node harness/bench/harbor/public/calibrate.mjs tb21-hard harness/bench/harbor/jobs/public/<run-id> --write`. The default `cost` mode keeps every task except those whose median input exceeds `--max-input` (4M tokens), and prints the main run's token budget. `--mode headroom` keeps only the tasks plain OpenCode passes sometimes, the only ones that can show a pass-rate gain; it needs at least 8 of them. Commit `suites.json` and `jobs/`. After that, leave the frozen list alone: a new list cannot be compared with earlier records.
 6. **Measure** the frozen subset, 5 samples per task and arm: `node harness/bench/harbor/public/run.mjs tb21 main`.
 7. **Report**: `node harness/bench/harbor/public/report.mjs harness/bench/harbor/jobs/public/<run-id> --price in=<usd>,cache=<usd>,out=<usd> --record`. Commit `results/history.jsonl`, then `node harness/bench/harbor/public/leaderboard.mjs` shows every recorded run.
 
 Each sample runs every arm once, in a shuffled order, so a provider slowdown during the run spreads over the arms. A run stopped halfway resumes with the same `--run-id`: finished jobs are skipped and the order is kept. `--print` lists the Harbor commands without running them.
 
+## What the public suites can prove
+
+On both pools plain OpenCode with the default model passed about 88% of the tasks on the first sample, and a check of every trial found no download of a published solution. A harness cannot show a pass-rate gain where nearly everything already passes. Two claims stay measurable:
+
+- **The harness does not lower the pass rate.** The report's verdict is **not worse** when the paired 95% interval of the pass-rate change stays above −10 points (`--margin`).
+- **What the harness changes in tokens per solved task.** Paired task by task, this converges with far fewer trials than a pass rate.
+
+A pass-rate gain needs `--mode headroom` and a model that fails more often.
+
 ## Reading the report
+
+The **Verdict** section comes right after the scoreboard: for each arm against the baseline, the pass-rate change, the non-inferiority verdict and the tokens-per-solve ratio, each with its 95% interval.
 
 The report opens with a **scoreboard**: one row per arm, ranked by score. The score is the share of scored trials the hidden tests accept, the same measure as the Terminal-Bench leaderboard, but on this subset only, so it ranks the arms against each other and cannot be compared with the public leaderboard. Each row also shows the peak context (the largest prompt one request sent, fresh input plus cache), input and output tokens per trial, tokens per solved task, cost when `--price` is set, and agent time.
 

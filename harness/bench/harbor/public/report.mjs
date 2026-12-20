@@ -16,11 +16,13 @@ import {
   findTrials,
   groupBy,
   mean,
+  nonInferiority,
   pairedBootstrap,
   parseTrial,
   passDelta,
   quantile,
   tokenRatio,
+  tokensPerPassRatio,
   wilson,
 } from './lib.mjs'
 
@@ -30,7 +32,10 @@ const flag = (name) => {
   const i = args.indexOf(name)
   return i >= 0 ? args[i + 1] : undefined
 }
-const roots = args.filter((a, i) => !a.startsWith('--') && !['--baseline', '--price'].includes(args[i - 1]))
+const roots = args.filter((a, i) => !a.startsWith('--') && !['--baseline', '--price', '--margin'].includes(args[i - 1]))
+// Non-inferiority margin in pass-rate points: how much worse than the
+// baseline still counts as the same.
+const margin = Number(flag('--margin') ?? 10) / 100
 if (roots.length === 0) {
   console.error('usage: report.mjs <run-dir>... [--baseline bare] [--price in=,cache=,out=] [--json] [--record]')
   process.exit(2)
@@ -136,6 +141,7 @@ for (const arm of arms) {
     passDelta: pairedBootstrap(baseTasks, armTasks, passDelta, { seed: 11 }),
     inputRatio: pairedBootstrap(baseTasks, armTasks, tokenRatio('input'), { seed: 12 }),
     outputRatio: pairedBootstrap(baseTasks, armTasks, tokenRatio('output'), { seed: 13 }),
+    tokensPerPass: pairedBootstrap(baseTasks, armTasks, tokensPerPassRatio, { seed: 14 }),
   }
 }
 
@@ -152,6 +158,7 @@ const record = {
   model: manifests.find(Boolean)?.model ?? null,
   opencodeVersion: manifests.find(Boolean)?.opencodeVersion ?? null,
   baseline,
+  margin,
   price,
   summary,
   paired,
@@ -180,6 +187,24 @@ if (args.includes('--json')) {
     )
   })
   lines.push('')
+  if (Object.keys(paired).length) {
+    lines.push('## Verdict')
+    lines.push('')
+    lines.push(
+      `Each arm against \`${baseline}\`, task by task. **Not worse** means the pass rate's 95% interval stays above −${(margin * 100).toFixed(0)} points (\`--margin\`). **Tokens per solve** is input plus output per solved task: below 1× the arm solves tasks for fewer tokens.`,
+    )
+    lines.push('')
+    lines.push('| Arm | Tasks | Pass rate change (95% CI) | Score verdict | Tokens per solve (95% CI) |')
+    lines.push('| --- | ---: | ---: | --- | ---: |')
+    for (const [arm, p] of Object.entries(paired)) {
+      const d = p.passDelta
+      const t = p.tokensPerPass
+      lines.push(
+        `| ${arm} | ${d?.tasks ?? 0} | ${d ? `${signed(d.point)} (${signed(d.low)} – ${signed(d.high)})` : '–'} | **${nonInferiority(d, margin)}** | ${t ? `${fmt(t.point, 2)}× (${fmt(t.low, 2)}–${fmt(t.high, 2)})` : '–'} |`,
+      )
+    }
+    lines.push('')
+  }
   lines.push('## Quality and cost per arm')
   lines.push('')
   lines.push(`| Arm | Pass | Pass rate (95% CI) | Task-mean | Timeout (passed anyway) | Agent error | Provider | Infra | Input median (p25–p75) | Output median | Input per pass | Agent time median${price ? ' | Cost per pass' : ''} |`)

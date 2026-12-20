@@ -61,6 +61,7 @@ for (const r of records) {
       tokensPerPass: s.passes ? ((s.input?.total ?? 0) + (s.output?.total ?? 0)) / s.passes : null,
       costPerPass: s.costPerPass,
       delta: r.paired?.[arm]?.passDelta ?? null,
+      perSolve: r.paired?.[arm]?.tokensPerPass ?? null,
       baseline: r.baseline,
     })
   }
@@ -86,16 +87,17 @@ for (const [group, list] of groups) {
   list.sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || (a.tokensPerPass ?? Infinity) - (b.tokensPerPass ?? Infinity))
   out.push(`## ${group}`)
   out.push('')
-  out.push('| Rank | Model | Arm | Score (95% CI) | vs baseline (95% CI) | Tasks × trials | Peak context median / max | Input per trial | Output per trial | Tokens per pass | Cost per pass | OpenCode | Commit | Date |')
-  out.push('| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |')
+  out.push('| Rank | Model | Arm | Score (95% CI) | vs baseline (95% CI) | Tokens per solve vs baseline | Tasks × trials | Peak context median / max | Input per trial | Output per trial | Tokens per pass | Cost per pass | OpenCode | Commit | Date |')
+  out.push('| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |')
   list.forEach((row, i) => {
     const d = row.delta
     const delta =
       row.arm === row.baseline || !d
         ? '–'
         : `${d.point >= 0 ? '+' : ''}${(d.point * 100).toFixed(1)} pt (${(d.low * 100).toFixed(1)} – ${(d.high * 100).toFixed(1)})`
+    const perSolve = row.arm === row.baseline || !row.perSolve ? '–' : `${row.perSolve.point.toFixed(2)}× (${row.perSolve.low.toFixed(2)}–${row.perSolve.high.toFixed(2)})`
     out.push(
-      `| ${i + 1} | \`${row.model}\` | ${row.arm} | **${pct(row.score)}** (${pct(row.ci[0])}–${pct(row.ci[1])}) | ${delta} | ${row.tasks} × ${row.tasks ? (row.trials / row.tasks).toFixed(1) : '–'} | ${k(row.peak.median)} / ${k(row.peak.max)} | ${k(row.inputPerTrial)} | ${k(row.outputPerTrial)} | ${k(row.tokensPerPass)} | ${money(row.costPerPass)} | ${row.opencode} | ${row.commit} | ${row.date} |`,
+      `| ${i + 1} | \`${row.model}\` | ${row.arm} | **${pct(row.score)}** (${pct(row.ci[0])}–${pct(row.ci[1])}) | ${delta} | ${perSolve} | ${row.tasks} × ${row.tasks ? (row.trials / row.tasks).toFixed(1) : '–'} | ${k(row.peak.median)} / ${k(row.peak.max)} | ${k(row.inputPerTrial)} | ${k(row.outputPerTrial)} | ${k(row.tokensPerPass)} | ${money(row.costPerPass)} | ${row.opencode} | ${row.commit} | ${row.date} |`,
     )
   })
   out.push('')
