@@ -230,8 +230,12 @@ export function parseTrial(trialDir) {
   for (const e of metrics) {
     if (typeof e.plugin !== 'string' || e.event === 'setup') continue
     const plugin = e.plugin.replace(/^@vasilvestre\/(opencode-)?/, '').replace(/^opencode-/, '')
-    const what = e.action ?? e.outcome ?? e.status ?? e.mode ?? ''
-    const key = [plugin, e.event, what].filter(Boolean).join(' / ')
+    // What the plugin did, then why: shell-guard's kind (sed, read, repeat),
+    // tool-guard's rule, lsp-suggest's reason. `mode` is the plugin's setting,
+    // not an effect, so it stays out.
+    const what = e.action ?? e.outcome ?? e.status ?? ''
+    const why = e.kind ?? e.rule ?? e.reason ?? ''
+    const key = [plugin, e.event, what, why].filter(Boolean).join(' / ')
     activity[key] = (activity[key] ?? 0) + 1
   }
   const stateDir = path.join(trialDir, 'agent', 'awf-state', 'bench-task')
