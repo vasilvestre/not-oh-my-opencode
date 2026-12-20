@@ -55,12 +55,15 @@ if (trials.length === 0) {
   console.error(`report.mjs: no trial under ${roots.join(', ')}`)
   process.exit(1)
 }
+// run.json sits in the run directory; a report on one job directory finds it
+// one level up.
 const manifests = roots.map((r) => {
-  try {
-    return JSON.parse(fs.readFileSync(path.join(r, 'run.json'), 'utf8'))
-  } catch {
-    return null
+  for (const dir of [r, path.dirname(path.resolve(r))]) {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(dir, 'run.json'), 'utf8'))
+    } catch {}
   }
+  return null
 })
 
 const SCORED = new Set(['pass', 'fail', 'timeout', 'agent-error'])
@@ -80,6 +83,10 @@ for (const arm of arms) {
   const passes = scored.filter((t) => t.pass).length
   const tasks = groupBy(scored, (t) => t.task)
   const counts = Object.fromEntries(['pass', 'fail', 'timeout', 'agent-error', 'provider', 'infra'].map((o) => [o, all.filter((t) => t.outcome === o).length]))
+  // A trial can hit the agent timeout and still pass: the verifier grades the
+  // state the agent left. Count every timeout, and how many still passed.
+  counts.timeoutAll = scored.filter((t) => t.exceptionType === 'AgentTimeoutError').length
+  counts.timeoutPassed = scored.filter((t) => t.exceptionType === 'AgentTimeoutError' && t.pass).length
   const input = scored.map((t) => t.tokens.input)
   const output = scored.map((t) => t.tokens.output)
   const costs = scored.map(cost)
@@ -155,25 +162,25 @@ if (args.includes('--json')) {
   lines.push('')
   lines.push('Score: share of scored trials the hidden tests accept, on this subset only. It ranks the arms against each other; it is not comparable with the public leaderboard, which runs every task.')
   lines.push('')
-  lines.push(`| Rank | Model | Arm | Score (95% CI) | Trials | Peak context median / max | Input per trial | Output per trial | Tokens per pass${price ? ' | Cost per pass | Total cost' : ''} | Agent time median |`)
+  lines.push(`| Rank | Model | Arm | Score (95% CI) | Trials | Peak context median / max | Input per trial mean / median | Output per trial | Tokens per pass${price ? ' | Cost per pass | Total cost' : ''} | Agent time median |`)
   lines.push(`| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |${price ? ' ---: | ---: |' : ''} ---: |`)
   const ranked = [...arms].sort((a, b) => (summary[b].passRate ?? -1) - (summary[a].passRate ?? -1))
   ranked.forEach((arm, i) => {
     const s = summary[arm]
     const perPass = s.passes ? (s.input.total + s.output.total) / s.passes : null
     lines.push(
-      `| ${i + 1} | \`${record.model}\` | ${arm} | **${pct(s.passRate)}** (${pct(s.passCI[0])}–${pct(s.passCI[1])}) | ${s.scored} | ${k(s.peakContext.median)} / ${k(s.peakContext.max)} | ${k(s.input.mean)} | ${k(s.output.mean)} | ${k(perPass)}${price ? ` | $${fmt(s.costPerPass, 3)} | $${fmt(s.costTotal, 2)}` : ''} | ${fmt(s.agentSec.median)} s |`,
+      `| ${i + 1} | \`${record.model}\` | ${arm} | **${pct(s.passRate)}** (${pct(s.passCI[0])}–${pct(s.passCI[1])}) | ${s.scored} | ${k(s.peakContext.median)} / ${k(s.peakContext.max)} | ${k(s.input.mean)} / ${k(s.input.median)} | ${k(s.output.mean)} | ${k(perPass)}${price ? ` | $${fmt(s.costPerPass, 3)} | $${fmt(s.costTotal, 2)}` : ''} | ${fmt(s.agentSec.median)} s |`,
     )
   })
   lines.push('')
   lines.push('## Quality and cost per arm')
   lines.push('')
-  lines.push(`| Arm | Pass | Pass rate (95% CI) | Task-mean | Timeout | Agent error | Provider | Infra | Input median (p25–p75) | Output median | Input per pass | Agent time median${price ? ' | Cost per pass' : ''} |`)
+  lines.push(`| Arm | Pass | Pass rate (95% CI) | Task-mean | Timeout (passed anyway) | Agent error | Provider | Infra | Input median (p25–p75) | Output median | Input per pass | Agent time median${price ? ' | Cost per pass' : ''} |`)
   lines.push(`| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |${price ? ' ---: |' : ''}`)
   for (const arm of arms) {
     const s = summary[arm]
     lines.push(
-      `| ${arm} | ${s.passes}/${s.scored} | ${pct(s.passRate)} (${pct(s.passCI[0])}–${pct(s.passCI[1])}) | ${pct(s.taskMeanPassRate)} | ${s.outcomes.timeout} | ${s.outcomes['agent-error']} | ${s.outcomes.provider} | ${s.outcomes.infra} | ${k(s.input.median)} (${k(s.input.p25)}–${k(s.input.p75)}) | ${k(s.output.median)} | ${k(s.inputPerPass)} | ${fmt(s.agentSec.median)} s |${price ? ` $${fmt(s.costPerPass, 3)} |` : ''}`,
+      `| ${arm} | ${s.passes}/${s.scored} | ${pct(s.passRate)} (${pct(s.passCI[0])}–${pct(s.passCI[1])}) | ${pct(s.taskMeanPassRate)} | ${s.outcomes.timeoutAll} (${s.outcomes.timeoutPassed}) | ${s.outcomes['agent-error']} | ${s.outcomes.provider} | ${s.outcomes.infra} | ${k(s.input.median)} (${k(s.input.p25)}–${k(s.input.p75)}) | ${k(s.output.median)} | ${k(s.inputPerPass)} | ${fmt(s.agentSec.median)} s |${price ? ` $${fmt(s.costPerPass, 3)} |` : ''}`,
     )
   }
   if (Object.keys(paired).length) {

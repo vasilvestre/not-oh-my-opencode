@@ -10,6 +10,10 @@ The local suites in `../suite/` use tasks written for this harness, and plain Op
 
 `harness` against `bare` measures the plugins and skills. `harness-awf` against `harness` measures AWF alone. All three arms use the same model, the same pinned OpenCode version (Harbor installs it into the task container) and the same permissions.
 
+## Two pools
+
+`tb21` holds 26 quicker tasks. On the first calibration sample plain OpenCode passed 24 of them, so it can show little quality difference; its always-passing tasks still measure what the harness costs in tokens. `tb21-hard` holds 24 harder tasks from the same snapshot, picked for headroom. Calibrate both, and freeze from each the tasks plain OpenCode passes only sometimes.
+
 ## How the harness reaches a task image
 
 Each public task brings its own image. The harness arms mount the harness from the bench image, read-only, with Docker image mounts:
