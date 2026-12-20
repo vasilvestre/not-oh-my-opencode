@@ -58,6 +58,13 @@ COPY skills/ /opt/opencode/skills/
 # Host binaries and the vasilvestre workflow pack.
 COPY vendor/awf vendor/rtk vendor/gh /usr/local/bin/
 RUN chmod +x /usr/local/bin/awf /usr/local/bin/rtk /usr/local/bin/gh
+
+# The public suites mount /opt/harness-bin onto /usr/local/sbin of a task
+# image they do not own (see public/README.md), so the harness tools ride along
+# without changing the task's PATH. rg is here because opencode-shell-guard
+# rewrites grep to rg.
+RUN mkdir -p /opt/harness-bin \
+ && cp /usr/local/bin/awf /usr/local/bin/rtk /usr/local/bin/gh "$(command -v rg)" /opt/harness-bin/
 COPY vendor/awf-pack/ /opt/awf/workflow-packs/vasilvestre/
 # awf looks in the current directory's .awf/workflow-packs first, then in its
 # storage directory. Keep real copies in all three places because awf ignores
@@ -87,4 +94,5 @@ RUN set -eu; \
     for skill in /opt/opencode/skills/*/; do test -f "$skill/SKILL.md"; done; \
     node -e "import('/opt/opencode-harness/index.js').then(m => { if (Object.keys(m.registry).length !== 13) process.exit(1); })"; \
     rtk --version; \
-    gh --version | head -n 1
+    gh --version | head -n 1; \
+    for bin in awf rtk gh rg; do test -x "/opt/harness-bin/$bin"; done

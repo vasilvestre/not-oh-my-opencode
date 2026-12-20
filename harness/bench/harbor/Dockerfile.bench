@@ -12,6 +12,6 @@ RUN set -eu; \
     mkdir -p /root/.local/share/awf/workflow-packs /app/.awf/workflow-packs; \
     cp -a /opt/awf/workflow-packs/bench /root/.local/share/awf/workflow-packs/bench; \
     cp -a /opt/awf/workflow-packs/bench /app/.awf/workflow-packs/bench; \
-    awf workflow list --format json | jq -e 'any(.[]; .name == "bench" and (.workflows | index("bench-fix")) != null)' >/dev/null; \
+    awf workflow list --format json | jq -e 'any(.[]; .name == "bench" and (.workflows | index("bench-fix")) != null and (.workflows | index("bench-task")) != null)' >/dev/null; \
     awf workflow list; \
     awf workflow info bench
