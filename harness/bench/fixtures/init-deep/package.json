@@ -1,0 +1,11 @@
+{
+  "name": "tinyparse",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "parse": "node bin/tinyparse.mjs",
+    "lint": "node scripts/lint.mjs"
+  }
+}

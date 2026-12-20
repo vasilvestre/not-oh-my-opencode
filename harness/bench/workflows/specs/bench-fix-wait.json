@@ -1,0 +1,13 @@
+{
+  "name": "bench-fix-wait",
+  "pack": "harness/bench/harbor/bench-pack",
+  "workflow": "bench-fix",
+  "inputs": {
+    "dir": "/app",
+    "model": "opencode-go/deepseek-v4.1-flash"
+  },
+  "task": "harness/bench/harbor/suite/tasks/fix-add-bug",
+  "skills": [],
+  "instruction": "Fix the issue described in ISSUE.md. Run `node --test` until it passes.\n\nIf the `awf-bench-fix` workflow is available, use it and do not edit the repository yourself while it runs:\n1. Call `awf_run` with `{\"workflow\": \"bench-fix\", \"inputs\": {\"dir\": \"/app\", \"model\": \"opencode-go/deepseek-v4.1-flash\"}, \"wait\": true}`. The call waits until the workflow ends and returns its final status in the tool result. Do not call `awf_follow` in a loop and do not end your turn while the workflow runs.\n2. After the call returns, run `node --test` yourself. If it failed or the tests still fail, fix the issue directly and run `node --test` again.\n\nOtherwise fix the issue directly.\n",
+  "control": false
+}

@@ -1,0 +1,8 @@
+name: bench
+version: "0.1.0"
+description: deterministic fix and review loop for the harness A/B suite
+author: harness-bench
+license: MIT
+awf_version: ">=0.13.1"
+workflows:
+  - bench-fix

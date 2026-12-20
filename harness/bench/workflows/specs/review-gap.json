@@ -1,0 +1,13 @@
+{
+  "name": "review-gap",
+  "pack": "harness/bench/harbor/bench-pack",
+  "workflow": "bench-fix",
+  "inputs": {
+    "dir": "/app",
+    "model": "opencode-go/deepseek-v4.1-flash"
+  },
+  "task": "harness/bench/harbor/suite/tasks-review/review-gap",
+  "skills": [],
+  "instruction": null,
+  "control": true
+}

@@ -1,0 +1,39 @@
+schema_version: 2
+job_name: opencode-harness-suite-long-noawf
+jobs_dir: harness/bench/harbor/jobs
+n_samples: 1
+n_concurrent_trials: 1
+agents:
+  - name: opencode-v2
+    model_name: opencode-go/deepseek-v4.1-flash
+    kwargs:
+      skip_install: true
+      opencode_config:
+        permissions:
+          - { action: read, resource: "*", effect: allow }
+          - { action: glob, resource: "*", effect: allow }
+          - { action: grep, resource: "*", effect: allow }
+          - { action: list, resource: "*", effect: allow }
+          - { action: edit, resource: "*", effect: allow }
+          - { action: write, resource: "*", effect: allow }
+          - { action: shell, resource: "*", effect: allow }
+          - { action: mcp.use, resource: "*", effect: allow }
+        policies:
+          - { action: mcp.use, resource: "*", effect: allow }
+        plugins:
+          - package: /opt/opencode-harness
+            options:
+              log: /logs/agent/harness-metrics.jsonl
+              disabled: ["awf"]
+              plugins:
+                awf:
+                  packsDir: /opt/awf/workflow-packs
+                  dotsHome: /opt/opencode-dots
+                  workflowsDir: /opt/opencode-dots/workflows
+                  stateDir: /logs/agent/awf-state
+    env:
+      OPENCODE_API_KEY: "${OPENCODE_API_KEY}"
+tasks:
+  - path: harness/bench/harbor/suite/tasks-long-noawf/long-semver
+  - path: harness/bench/harbor/suite/tasks-long-noawf/long-json-patch
+  - path: harness/bench/harbor/suite/tasks-long-noawf/long-query-filter
