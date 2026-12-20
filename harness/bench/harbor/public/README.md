@@ -31,11 +31,15 @@ Each public task brings its own image. The harness arms mount the harness from t
 4. **Calibrate** on plain OpenCode, 3 samples per pool task: `node harness/bench/harbor/public/run.mjs tb21 calibrate`.
 5. **Freeze** the tasks plain OpenCode passes only sometimes: `node harness/bench/harbor/public/calibrate.mjs tb21 harness/bench/harbor/jobs/public/<run-id> --write`. A task it always passes or always fails cannot show a quality difference. Commit `suites.json` and `jobs/`. After that, leave the frozen list alone: a new list cannot be compared with earlier records.
 6. **Measure** the frozen subset, 5 samples per task and arm: `node harness/bench/harbor/public/run.mjs tb21 main`.
-7. **Report**: `node harness/bench/harbor/public/report.mjs harness/bench/harbor/jobs/public/<run-id> --price in=<usd>,cache=<usd>,out=<usd> --record`. Commit `results/history.jsonl`.
+7. **Report**: `node harness/bench/harbor/public/report.mjs harness/bench/harbor/jobs/public/<run-id> --price in=<usd>,cache=<usd>,out=<usd> --record`. Commit `results/history.jsonl`, then `node harness/bench/harbor/public/leaderboard.mjs` shows every recorded run.
 
 Each sample runs every arm once, in a shuffled order, so a provider slowdown during the run spreads over the arms. A run stopped halfway resumes with the same `--run-id`: finished jobs are skipped and the order is kept. `--print` lists the Harbor commands without running them.
 
 ## Reading the report
+
+The report opens with a **scoreboard**: one row per arm, ranked by score. The score is the share of scored trials the hidden tests accept, the same measure as the Terminal-Bench leaderboard, but on this subset only, so it ranks the arms against each other and cannot be compared with the public leaderboard. Each row also shows the peak context (the largest prompt one request sent, fresh input plus cache), input and output tokens per trial, tokens per solved task, cost when `--price` is set, and agent time.
+
+`leaderboard.mjs` builds the same table from every record in `results/history.jsonl`, one section per suite and subset, so models, OpenCode versions and harness commits rank side by side over time. `--latest` keeps the newest record per model, OpenCode version and arm.
 
 - **Pass rate** counts scored trials: passes, failures, agent timeouts and agent errors. A timed-out trial still passes when the verifier accepts its state.
 - **Provider** failures (rate limits, overload, network) and **infrastructure** failures (image pull, container start) are dropped from every rate whatever their reward, and counted per arm. An arm that sends more requests may hit more rate limits: watch that column.
@@ -64,7 +68,8 @@ With 15 frozen tasks and 5 samples per arm, each arm has 75 trials. A pass-rate 
 | `check-images.sh` | Checks the bundle mount in every task image, no model call |
 | `run.mjs` | Runs a subset with interleaved arms |
 | `calibrate.mjs` | Picks the frozen subset from a calibration run |
-| `report.mjs` | Quality, cost and paired comparison; `--record` appends to the history |
+| `report.mjs` | Scoreboard, quality, cost and paired comparison; `--record` appends to the history |
+| `leaderboard.mjs` | Ranks every recorded run and arm from the history |
 | `lib.mjs` | Trial parsing and statistics |
 | `selftest.mjs` | Checks the tooling on synthetic trials |
 | `results/history.jsonl` | One line per recorded report |

@@ -110,11 +110,25 @@ function sessionTokens(trialDir) {
       const sessions = db
         .prepare('select id, tokens_input, tokens_output, tokens_cache_read, tokens_cache_write from session_v2')
         .all()
+      // Each assistant message is one model request. Its prompt size (fresh
+      // input + cache read + cache write) is the context that request used;
+      // the largest one is the trial's peak context.
       let requests = 0
+      let peakContext = null
       try {
-        requests = Number(
-          db.prepare("select count(*) as n from session_message where type = 'assistant'").get().n,
-        )
+        for (const row of db.prepare("select data from session_message where type = 'assistant'").all()) {
+          requests += 1
+          let tokens
+          try {
+            tokens = JSON.parse(row.data)?.tokens
+          } catch {
+            continue
+          }
+          if (!tokens) continue
+          const context =
+            (Number(tokens.input) || 0) + (Number(tokens.cache?.read) || 0) + (Number(tokens.cache?.write) || 0)
+          if (context > 0 && (peakContext === null || context > peakContext)) peakContext = context
+        }
       } catch {}
       const sum = (key) => sessions.reduce((t, s) => t + (Number(s[key]) || 0), 0)
       const raw = sum('tokens_input')
@@ -123,6 +137,7 @@ function sessionTokens(trialDir) {
         source: 'opencode.db',
         sessions: sessions.length,
         requests,
+        peakContext,
         input: raw + cacheRead,
         rawInput: raw,
         cacheRead,
@@ -169,6 +184,7 @@ export function parseTrial(trialDir) {
     source: 'harbor',
     sessions: null,
     requests: null,
+    peakContext: null,
     input: Number(harbor.n_input_tokens ?? 0) || 0,
     rawInput: null,
     cacheRead: Number(harbor.n_cache_tokens ?? 0) || 0,

@@ -96,6 +96,12 @@ for (const arm of arms) {
     output: { median: quantile(output, 0.5), mean: mean(output), total: output.reduce((a, b) => a + b, 0) },
     cacheReadShare: mean(scored.map((t) => (t.tokens.input ? t.tokens.cacheRead / t.tokens.input : null))),
     requests: { median: quantile(scored.map((t) => t.tokens.requests), 0.5) },
+    peakContext: {
+      median: quantile(scored.map((t) => t.tokens.peakContext), 0.5),
+      p90: quantile(scored.map((t) => t.tokens.peakContext), 0.9),
+      max: quantile(scored.map((t) => t.tokens.peakContext), 1),
+    },
+    costTotal: price ? costs.reduce((a, b) => a + (b ?? 0), 0) : null,
     agentSec: { median: quantile(scored.map((t) => t.agentSec), 0.5) },
     inputPerPass: passes ? input.reduce((a, b) => a + b, 0) / passes : null,
     costMean: price ? mean(costs) : null,
@@ -144,6 +150,21 @@ if (args.includes('--json')) {
   lines.push(`# ${record.suite ?? 'public'} ${record.subset ?? ''}: ${record.runs.join(', ')}`)
   lines.push('')
   lines.push(`Model \`${record.model}\`, OpenCode ${record.opencodeVersion}, commit ${commit ?? '?'}. Rates count scored trials only: provider and infrastructure failures are listed apart.`)
+  lines.push('')
+  lines.push('## Scoreboard')
+  lines.push('')
+  lines.push('Score: share of scored trials the hidden tests accept, on this subset only. It ranks the arms against each other; it is not comparable with the public leaderboard, which runs every task.')
+  lines.push('')
+  lines.push(`| Rank | Model | Arm | Score (95% CI) | Trials | Peak context median / max | Input per trial | Output per trial | Tokens per pass${price ? ' | Cost per pass | Total cost' : ''} | Agent time median |`)
+  lines.push(`| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |${price ? ' ---: | ---: |' : ''} ---: |`)
+  const ranked = [...arms].sort((a, b) => (summary[b].passRate ?? -1) - (summary[a].passRate ?? -1))
+  ranked.forEach((arm, i) => {
+    const s = summary[arm]
+    const perPass = s.passes ? (s.input.total + s.output.total) / s.passes : null
+    lines.push(
+      `| ${i + 1} | \`${record.model}\` | ${arm} | **${pct(s.passRate)}** (${pct(s.passCI[0])}–${pct(s.passCI[1])}) | ${s.scored} | ${k(s.peakContext.median)} / ${k(s.peakContext.max)} | ${k(s.input.mean)} | ${k(s.output.mean)} | ${k(perPass)}${price ? ` | $${fmt(s.costPerPass, 3)} | $${fmt(s.costTotal, 2)}` : ''} | ${fmt(s.agentSec.median)} s |`,
+    )
+  })
   lines.push('')
   lines.push('## Quality and cost per arm')
   lines.push('')

@@ -31,7 +31,11 @@ function trial(job, name, { arm, task, reward, exception, input = 1000, cache = 
   db.exec('create table session_v2 (id text, tokens_input int, tokens_output int, tokens_cache_read int, tokens_cache_write int)')
   db.exec("create table session_message (session_id text, type text, data text, seq int)")
   db.prepare('insert into session_v2 values (?, ?, ?, ?, ?)').run('s1', input, output, cache, 0)
-  db.prepare("insert into session_message values ('s1', 'assistant', '{}', 1)").run()
+  // Two requests; the second is the larger prompt: input + cache read + cache write.
+  db.prepare("insert into session_message values ('s1', 'assistant', ?, 1)").run(JSON.stringify({ tokens: { input: 10, cache: { read: 0, write: 0 } } }))
+  db.prepare("insert into session_message values ('s1', 'assistant', ?, 2)").run(
+    JSON.stringify({ tokens: { input: Math.floor(input / 2), cache: { read: cache, write: 5 } } }),
+  )
   db.close()
   if (awfRuns) {
     fs.writeFileSync(
@@ -81,7 +85,8 @@ const t0 = trials.find((t) => t.dir.endsWith('a__h0'))
 assert.equal(t0.arm, 'harness-awf')
 assert.equal(t0.task, 'a')
 assert.equal(t0.tokens.input, 3500, 'input counts cache reads')
-assert.equal(t0.tokens.requests, 1)
+assert.equal(t0.tokens.requests, 2)
+assert.equal(t0.tokens.peakContext, 1000 + 1500 + 5, 'peak context is the largest request prompt')
 assert.equal(t0.agentSec, 100)
 assert.equal(t0.awf.runs, 1)
 
@@ -111,9 +116,19 @@ assert.equal(json.summary['harness-awf'].passes, 6)
 assert.equal(json.summary['harness-awf'].scored, 8)
 assert.equal(json.summary['harness-awf'].awf.trialsUsingIt, 6)
 assert.ok(Math.abs(json.paired['harness-awf'].inputRatio.point - 3.5) < 1e-9)
+assert.equal(json.summary['harness-awf'].peakContext.max, 2505)
 const md = execFileSync(process.execPath, [path.join(HERE, 'report.mjs'), root], { encoding: 'utf8' })
+assert.match(md, /## Scoreboard/)
+assert.match(md, /\| 1 \| `null` \| harness-awf \| \*\*75%\*\*/)
 assert.match(md, /## Paired against `bare`/)
 assert.match(md, /\| a \| 1\/2 \(\+1 dropped\)/)
+
+const history = path.join(root, 'history.jsonl')
+fs.writeFileSync(history, `${JSON.stringify({ ...json, model: 'm', suite: 'tb21', subset: 'main' })}\n`)
+const board = execFileSync(process.execPath, [path.join(HERE, 'leaderboard.mjs'), '--history', history], { encoding: 'utf8' })
+assert.match(board, /## tb21 \/ main/)
+assert.match(board, /\| 1 \| `m` \| harness-awf \| \*\*75\.0%\*\*/)
+assert.match(board, /\| 2 \| `m` \| bare \| \*\*50\.0%\*\*/)
 
 if (!process.env.KEEP) fs.rmSync(root, { recursive: true, force: true })
 else console.log(root)

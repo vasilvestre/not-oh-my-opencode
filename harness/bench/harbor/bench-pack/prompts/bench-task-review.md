@@ -8,7 +8,7 @@ Report only unmet requirements. Ignore style and anything the task text does not
 
 Write `{{.env.STATE_DIR}}/bench-task/review.md` with one line per unmet requirement:
 
-- unmet: <requirement, quoted from the task> — <what you observed, with the command you ran>
+- unmet: <requirement, quoted from the task>: <what you observed, with the command you ran>
 
 End `review.md` with `VERDICT: pass` when every requirement is met, or `VERDICT: fail` when at least one is not.
 
