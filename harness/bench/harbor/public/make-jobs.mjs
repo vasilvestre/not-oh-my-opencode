@@ -86,6 +86,24 @@ const ARMS = {
     skills: ['./skills'],
     extra: [],
   }),
+  // The harness arm without shell-guard's system prompt hint. Paired with
+  // `harness`, it shows whether the hint prevents refused shell reads (the
+  // shell-guard / block / read row) and what that saves.
+  'harness-no-hint': () => ({
+    plugins: [
+      {
+        package: '/opt/opencode-harness',
+        options: {
+          log: '/logs/agent/harness-metrics.jsonl',
+          disabled: ['awf'],
+          plugins: { 'shell-guard': { hint: false } },
+        },
+      },
+    ],
+    mounts: bundleMounts(spec.bundleImage),
+    skills: ['./skills'],
+    extra: [],
+  }),
   // The full harness, with the task routed through bench-task.
   'harness-awf': () => ({
     plugins: [
