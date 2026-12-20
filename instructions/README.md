@@ -31,7 +31,7 @@ A file that is copied but not listed does nothing.
 | --- | --- |
 | `secrets-and-verification.md` | Never print a secret, never publish, ask before adding a dependency |
 | `remote-ssh.md` | Quote once: send a heredoc over stdin, or base64 a one-liner |
-| `workspace-hygiene.md` | Scratch files go to `.omo/`, never to the project root |
+| `workspace-hygiene.md` | Scratch files go to `.agents/scratch/`, never to the project root |
 | `git-workflow.md` | Conventional Commits, semantic versioning, branch names |
 | `atlassian-mcp.md` | Read Jira and Confluence freely, write only after approval |
 | `tool-routing.md` | Use `gh` for GitHub, the read tool for files, a workdir instead of `cd`, `--archived` for scripted runs |
