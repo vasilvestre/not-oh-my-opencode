@@ -9,7 +9,8 @@ This directory builds a Docker image that carries the full local OpenCode harnes
 | `Dockerfile` | Builds `opencode-harness:local` |
 | `Dockerfile.bench` | Builds `opencode-harness-bench:local` from the base image and adds the `bench` workflow pack |
 | `build.sh` | Stages `.build-context/`, builds the base image, then calls `build-bench.sh` |
-| `build-bench.sh` | Builds the derived bench image from `bench-pack/` |
+| `build-bench.sh` | Builds the derived bench image from `bench-pack/`, on the base named by `IMAGE` (default `opencode-harness:local`); `BENCH_IMAGE` names the result |
+| `sync-control.mjs` | Rewrites each `*-noawf` suite from its AWF suite; `--check` fails on any drift (CI and `verify-suite.sh` run it) |
 | `verify-image.sh` | Runs deterministic checks in the base image. No model call |
 | `verify-suite.sh` | Checks the bench pack in the derived image and the three suite fixtures. No model call |
 | `run-harbor.sh` | Runs Harbor with `docker-shim/` when the host's `docker start` call hangs |
@@ -26,6 +27,8 @@ This directory builds a Docker image that carries the full local OpenCode harnes
 | `suite/job-hard-awf.yaml` | Harder suite job with the full harness and AWF enabled |
 | `suite/job-hard-noawf.yaml` | Harder suite job with the same harness and the `awf` plugin disabled |
 | `.gitignore` | Ignores `.build-context/` and `jobs/` |
+
+The `*-noawf` suites are generated. Edit the AWF suite, then run `node harness/bench/harbor/sync-control.mjs`. The two arms differ only in the `docker_image` line of `task.toml`, so both arms get the same instruction; without the `bench` pack and the `awf` plugin, the control follows its "Otherwise fix the issue directly" branch. Runs dated before this rule gave the control the older polling instruction.
 
 ## Prerequisites
 

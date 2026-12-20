@@ -49,6 +49,11 @@ jobs:
           npm install --no-audit --no-fund
           npm test
 
+      # The A/B suites compare an AWF arm against a control arm. Any difference
+      # other than the image is a confound, so a drifted copy fails the build.
+      - name: Check bench control suites
+        run: node harness/bench/harbor/sync-control.mjs --check
+
       - name: Test measure
         run: node --test measure.test.mjs
 

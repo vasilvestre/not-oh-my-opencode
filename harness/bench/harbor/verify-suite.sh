@@ -12,6 +12,7 @@ die() {
 }
 
 command -v node >/dev/null 2>&1 || die "node is not on PATH"
+node "$HERE/sync-control.mjs" --check || die "control suites drifted from the AWF suites"
 
 # ---------------------------------------------------------------- image check
 CHECKS=$(cat <<'SCRIPT'
