@@ -2,7 +2,7 @@
   "model": "opencode-go/deepseek-v4.1-flash",
   "opencodeVersion": "2.6.3",
   "bundleImage": "opencode-harness-bench:local",
-  "concurrentTrials": 2,
+  "concurrentTrials": 4,
   "suites": {
     "tb21": {
       "description": "Terminal-Bench 2.1, pinned to the leaderboard snapshot. Pool: 1-CPU tasks with at most 4 GB and a 40-minute agent timeout, no QEMU, no GPU, no large model training.",

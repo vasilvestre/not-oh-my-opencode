@@ -3,7 +3,7 @@
   "job_name": "tb21-smoke-bare",
   "jobs_dir": "harness/bench/harbor/jobs/public",
   "n_samples": 1,
-  "n_concurrent_trials": 2,
+  "n_concurrent_trials": 4,
   "quiet": true,
   "retry": {
     "max_retries": 2
