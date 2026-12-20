@@ -109,6 +109,13 @@ for (const arm of arms) {
       max: quantile(scored.map((t) => t.tokens.peakContext), 1),
     },
     costTotal: price ? costs.reduce((a, b) => a + (b ?? 0), 0) : null,
+    // Every trial counts here, failed or dropped: the first request is sent
+    // before the outcome is known.
+    firstRequest: {
+      median: quantile(all.map((t) => t.tokens.firstRequest), 0.5),
+      min: quantile(all.map((t) => t.tokens.firstRequest), 0),
+      max: quantile(all.map((t) => t.tokens.firstRequest), 1),
+    },
     agentSec: { median: quantile(scored.map((t) => t.agentSec), 0.5) },
     inputPerPass: passes ? input.reduce((a, b) => a + b, 0) / passes : null,
     costMean: price ? mean(costs) : null,
@@ -162,14 +169,14 @@ if (args.includes('--json')) {
   lines.push('')
   lines.push('Score: share of scored trials the hidden tests accept, on this subset only. It ranks the arms against each other; it is not comparable with the public leaderboard, which runs every task.')
   lines.push('')
-  lines.push(`| Rank | Model | Arm | Score (95% CI) | Trials | Peak context median / max | Input per trial mean / median | Output per trial | Tokens per pass${price ? ' | Cost per pass | Total cost' : ''} | Agent time median |`)
-  lines.push(`| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |${price ? ' ---: | ---: |' : ''} ---: |`)
+  lines.push(`| Rank | Model | Arm | Score (95% CI) | Trials | First request | Peak context median / max | Input per trial mean / median | Output per trial | Tokens per pass${price ? ' | Cost per pass | Total cost' : ''} | Agent time median |`)
+  lines.push(`| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |${price ? ' ---: | ---: |' : ''} ---: |`)
   const ranked = [...arms].sort((a, b) => (summary[b].passRate ?? -1) - (summary[a].passRate ?? -1))
   ranked.forEach((arm, i) => {
     const s = summary[arm]
     const perPass = s.passes ? (s.input.total + s.output.total) / s.passes : null
     lines.push(
-      `| ${i + 1} | \`${record.model}\` | ${arm} | **${pct(s.passRate)}** (${pct(s.passCI[0])}–${pct(s.passCI[1])}) | ${s.scored} | ${k(s.peakContext.median)} / ${k(s.peakContext.max)} | ${k(s.input.mean)} / ${k(s.input.median)} | ${k(s.output.mean)} | ${k(perPass)}${price ? ` | $${fmt(s.costPerPass, 3)} | $${fmt(s.costTotal, 2)}` : ''} | ${fmt(s.agentSec.median)} s |`,
+      `| ${i + 1} | \`${record.model}\` | ${arm} | **${pct(s.passRate)}** (${pct(s.passCI[0])}–${pct(s.passCI[1])}) | ${s.scored} | ${k(s.firstRequest.median)} | ${k(s.peakContext.median)} / ${k(s.peakContext.max)} | ${k(s.input.mean)} / ${k(s.input.median)} | ${k(s.output.mean)} | ${k(perPass)}${price ? ` | $${fmt(s.costPerPass, 3)} | $${fmt(s.costTotal, 2)}` : ''} | ${fmt(s.agentSec.median)} s |`,
     )
   })
   lines.push('')
@@ -195,6 +202,24 @@ if (args.includes('--json')) {
       const r = (x) => (x ? `${fmt(x.point, 2)}× (${fmt(x.low, 2)}–${fmt(x.high, 2)})` : '–')
       lines.push(
         `| ${arm} | ${p.passDelta?.tasks ?? 0} | ${p.passDelta ? `${signed(p.passDelta.point)} (${signed(p.passDelta.low)} – ${signed(p.passDelta.high)})` : '–'} | ${r(p.inputRatio)} | ${r(p.outputRatio)} |`,
+      )
+    }
+  }
+  const base = summary[baseline]?.firstRequest?.median
+  if (Number.isFinite(base) && arms.length > 1) {
+    lines.push('')
+    lines.push('## Fixed prompt cost')
+    lines.push('')
+    lines.push(`The first request of a trial holds the system prompt, tools, skills and task before any work. Its growth over \`${baseline}\` is what the harness adds to every request; providers cache most of it, so it costs mostly as cache reads.`)
+    lines.push('')
+    lines.push('| Arm | First request median (min–max) | Added per request | Requests per trial median | Added input per trial, estimate |')
+    lines.push('| --- | ---: | ---: | ---: | ---: |')
+    for (const arm of arms) {
+      const f = summary[arm].firstRequest
+      const added = Number.isFinite(f.median) ? f.median - base : null
+      const reqs = summary[arm].requests.median
+      lines.push(
+        `| ${arm} | ${k(f.median)} (${k(f.min)}–${k(f.max)}) | ${arm === baseline ? '–' : `${added >= 0 ? '+' : ''}${k(added)}`} | ${fmt(reqs)} | ${arm === baseline || !Number.isFinite(reqs) ? '–' : k(added * reqs)} |`,
       )
     }
   }

@@ -130,6 +130,29 @@ function sessionTokens(trialDir) {
           if (context > 0 && (peakContext === null || context > peakContext)) peakContext = context
         }
       } catch {}
+      // The parent session's first request carries the system prompt, the
+      // tool list, the skill list and the task, before any work: what the
+      // harness adds to every request. It barely varies between trials, so a
+      // few trials measure it.
+      let firstRequest = null
+      try {
+        let parent
+        try {
+          parent = db.prepare('select id from session_v2 order by time_created limit 1').get()
+        } catch {
+          parent = db.prepare('select id from session_v2 order by rowid limit 1').get()
+        }
+        const row = parent
+          ? db
+              .prepare("select data from session_message where session_id = ? and type = 'assistant' order by seq limit 1")
+              .get(parent.id)
+          : null
+        const tokens = row ? JSON.parse(row.data)?.tokens : null
+        if (tokens) {
+          firstRequest =
+            (Number(tokens.input) || 0) + (Number(tokens.cache?.read) || 0) + (Number(tokens.cache?.write) || 0) || null
+        }
+      } catch {}
       const sum = (key) => sessions.reduce((t, s) => t + (Number(s[key]) || 0), 0)
       const raw = sum('tokens_input')
       const cacheRead = sum('tokens_cache_read')
@@ -138,6 +161,7 @@ function sessionTokens(trialDir) {
         sessions: sessions.length,
         requests,
         peakContext,
+        firstRequest,
         input: raw + cacheRead,
         rawInput: raw,
         cacheRead,
@@ -185,6 +209,7 @@ export function parseTrial(trialDir) {
     sessions: null,
     requests: null,
     peakContext: null,
+    firstRequest: null,
     input: Number(harbor.n_input_tokens ?? 0) || 0,
     rawInput: null,
     cacheRead: Number(harbor.n_cache_tokens ?? 0) || 0,

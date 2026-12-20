@@ -43,6 +43,8 @@ Each sample runs every arm once, in a shuffled order, so a provider slowdown dur
 
 The report opens with a **scoreboard**: one row per arm, ranked by score. The score is the share of scored trials the hidden tests accept, the same measure as the Terminal-Bench leaderboard, but on this subset only, so it ranks the arms against each other and cannot be compared with the public leaderboard. Each row also shows the peak context (the largest prompt one request sent, fresh input plus cache), input and output tokens per trial, tokens per solved task, cost when `--price` is set, and agent time.
 
+**Fixed prompt cost** compares the first request of each arm's trials: the system prompt, tools, skills and task, sent before any work. Its growth over `bare` is what the harness adds to every request. It barely varies between trials, so the smoke run already measures it; use it to price each plugin and skill before the pass rates say whether they earn it.
+
 `leaderboard.mjs` builds the same table from every record in `results/history.jsonl`, one section per suite and subset, so models, OpenCode versions and harness commits rank side by side over time. `--latest` keeps the newest record per model, OpenCode version and arm.
 
 - **Pass rate** counts scored trials: passes, failures, agent timeouts and agent errors. A timed-out trial still passes when the verifier accepts its state.
