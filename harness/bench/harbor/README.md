@@ -68,14 +68,14 @@ Run this after every build:
 ./harness/bench/harbor/verify-image.sh
 ```
 
-The check makes no model call and no network call. It checks:
+The check makes no model call and no network call. The counts follow the package, not fixed numbers, because plugins, skills and workflows keep being added. It checks:
 
 - `opencode --version` reports OpenCode 2.x.
 - `awf --version`, `rtk --version`, and `gh --version` work.
-- `awf workflow list` lists the `vasilvestre` pack with 15 workflows and the global `ask-pr` and `squash-pr` workflows.
-- `/opt/opencode/skills` holds 8 directories, each with a `SKILL.md`.
-- Node imports `/opt/opencode-harness/index.js` with 13 registry keys and imports all 13 local plugin packages from `/opt/opencode-harness/node_modules/@vasilvestre/`.
-- `opencode --standalone debug agents` loads the harness with the AWF options. It registers the `awf-worker` agent, logs a harness setup event with `enabled == 13`, and logs an `opencode-awf` setup event with `outcome == "ready"`.
+- `awf workflow list` lists the `vasilvestre` pack with as many workflows as the pack holds workflow files, and the global `ask-pr` and `squash-pr` workflows.
+- `/opt/opencode/skills` holds at least one directory, each with a `SKILL.md`.
+- Node imports `/opt/opencode-harness/index.js`, whose registry lists as many plugins as the harness package depends on, and imports every local plugin package from `/opt/opencode-harness/node_modules/@vasilvestre/`.
+- `opencode --standalone debug agents` loads the harness with the AWF options. It registers the `awf-worker` agent, logs a harness setup event that enables every registry plugin, and logs an `opencode-awf` setup event with `outcome == "ready"`.
 
 Some Docker Desktop and WSL versions hang the `docker start` API call even though the container runs. The script probes that call and falls back to `docker create` plus `docker exec` when needed. The image checks are the same.
 
