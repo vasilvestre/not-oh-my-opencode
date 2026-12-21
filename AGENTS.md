@@ -15,12 +15,12 @@ A showcase of OpenCode v2 bricks: 12 agents, 7 commands, 5 instruction files, 9 
 ├── commands/          7 slash commands
 ├── instructions/      5 rule files, loaded through opencode.jsonc
 ├── skills/            9 skills, one directory each, installed by the skills.sh CLI
-├── plugins/           14 Git submodules, one per plugin
+├── plugins/           15 Git submodules, one per plugin
 ├── apps/              companion submodules, not plugins
 ├── harness/           package @vasilvestre/opencode-harness, mounts 13 plugins
 │   └── bench/         local A/B benchmark and Harbor Docker suites
 ├── site/              one generated page, published on GitHub Pages
-├── install.mjs        links the submodules into a config directory
+├── install.mjs        links plugins or copies agents and commands into a config directory
 ├── check.mjs          repository checks
 ├── measure.mjs        reads plugin metrics JSONL and the opencode-lint report
 ├── showcase.mjs       syncs README counts and plugin tables from the repo
@@ -61,7 +61,7 @@ A showcase of OpenCode v2 bricks: 12 agents, 7 commands, 5 instruction files, 9 
 
 - **A model in an agent file.** No agent names a model. Every agent inherits the model of the session that runs it. A pinned model goes stale when a provider renames or retires it. Commands may pin a model; agents may not.
 - **A catch-all `deny` in an agent file.** An agent states what it forbids, never "everything except this list". The catch-all silently blocks every tool added later: `skill`, `question`, `todowrite`, the MCP servers, the delegation tool.
-- **An installer that rewrites the config.** `install.mjs` links the submodules into the config directory and prints the lines to add. It never edits `opencode.jsonc`, and it overwrites one of your files only after you say yes or pass `--force`.
+- **An installer that rewrites the config.** `install.mjs` links the submodules into the config directory, or copies the agents and commands there with `--files`, and prints the lines to add. It never edits `opencode.jsonc`, and it overwrites one of your files only after you say yes or pass `--force`.
 - **A deprecated `task`-era name in an agent prompt.** OpenCode v2 names the tool `subagent`; the old names break delegation, and `check.mjs` fails on them.
 - **Hand-editing a generated file.** Edit `harness/bench/harbor/suite/tasks-*` and run `sync-control.mjs`; edit `harness/bench/harbor/public/suites.json` and run `make-jobs.mjs`. CI fails on drift.
 - **Moving plugin code into this repository.** Each plugin keeps its own repository, its own history, and its own npm release.
@@ -84,6 +84,7 @@ node measure.mjs --days 7       # effect table from ~/.local/share/opencode/plug
 node site/build.mjs             # regenerate site/dist/index.html from the repository
 node install.mjs --interactive  # pick plugins, agents and commands; needs a TTY
 node install.mjs --dry-run      # show what would be linked, change nothing
+node install.mjs --files        # copy agents and commands into ~/.config/opencode
 node install.mjs                # link the plugins into ~/.config/opencode/plugins
 npx skills add vasilvestre/not-oh-my-opencode -g -a opencode --skill "*"   # the skills
 git submodule update --init --recursive   # after a clone without --recurse-submodules
@@ -94,9 +95,10 @@ There is no `package.json` at the root. CI runs `check.mjs`, every plugin test, 
 ## NOTES
 
 - `showcase.mjs --meta` prints the GitHub description and topics.
-- 14 plugins sit under `plugins/`; the harness mounts 13. `opencode-background-resumer` is deprecated on OpenCode v2.4+ and stays out of the default install.
+- 15 plugins sit under `plugins/`; the harness mounts 13. `opencode-background-resumer` is deprecated on OpenCode v2.4+; `opencode-agents` registers the Markdown agents and commands as a standalone plugin. Both stay out of the default install. `check.mjs` verifies that the agent and command copies in `plugins/opencode-agents/` match the root folders byte for byte.
 - `apps/opencode-settings-ui` is a companion submodule. `install.mjs` ignores `apps/`.
-- `install.mjs` only links. It never runs `npm install` nor `npm run build`, because `plugins/opencode-hashline-edit/dist/` is committed.
+- `install.mjs` only links or copies. It never runs `npm install` nor `npm run build`, because `plugins/opencode-hashline-edit/dist/` is committed.
+- `install.mjs --files` copies the Markdown agents and commands, reads no submodule, and keeps a differing file unless you pass `--force`. It refuses to combine with `--interactive`.
 - A skill folder ships as a whole. Anything you leave in `skills/<name>/` gets published with it, so keep notes and scratch files out of it.
 - `install.mjs` does not install skills: the skills.sh CLI copies into `~/.agents/skills/`, which OpenCode reads. A local edit reaches your machine only after `git push` and `npx skills update`.
 - `install.mjs` prints `./plugins/<name>` as the config value, because it creates symlinks inside the config directory. `opencode.example.jsonc` lists the npm package names instead. Both forms work; do not mix them.

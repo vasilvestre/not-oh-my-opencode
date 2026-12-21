@@ -43,3 +43,6 @@
 [submodule "plugins/opencode-awf"]
 	path = plugins/opencode-awf
 	url = https://github.com/vasilvestre/opencode-awf.git
+[submodule "plugins/opencode-agents"]
+	path = plugins/opencode-agents
+	url = https://github.com/vasilvestre/opencode-agents.git

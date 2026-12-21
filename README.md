@@ -6,9 +6,9 @@ This project is not built by the OpenCode team and is not affiliated with it in 
 
 [![skills.sh](https://img.shields.io/badge/skills.sh-9_skills-blue)](https://skills.sh/vasilvestre/not-oh-my-opencode)
 
-Each plugin lives in its own repository, linked here as a Git submodule under `plugins/`. Every one publishes alone on npm. `install.mjs` links the submodules into your OpenCode config directory, so you can run the latest code without waiting for a release.
+Each plugin lives in its own repository, linked here as a Git submodule under `plugins/`. Every one publishes alone on npm. `install.mjs` links the submodules into your OpenCode config directory, so you can run the latest code without waiting for a release. Its `--files` mode copies the agents and commands there instead.
 
-The script writes only inside your config directory. It never edits `opencode.jsonc`, and it replaces one of your own agents only when you say yes.
+The script writes only inside your config directory. It never edits `opencode.jsonc`, and it replaces one of your own agents only when you say yes or pass `--force`.
 
 ## Why the name
 
@@ -42,6 +42,7 @@ Each is an npm package you add to `plugins` in `opencode.jsonc`.
 | [`@vasilvestre/opencode-shell-guard`](https://github.com/vasilvestre/opencode-shell-guard) | Rewrites `grep` to `rg`, refuses `sed -i` and a plain shell read, moves `cd` to the cwd, stops a command repeated four times | published |
 | [`@vasilvestre/opencode-mcp-lazy`](https://github.com/vasilvestre/opencode-mcp-lazy) | Keeps heavy MCP servers disconnected until the model asks for one | published |
 | [`@vasilvestre/opencode-awf`](https://github.com/vasilvestre/opencode-awf) | Runs installed AWF workflows in a dedicated worker subagent, generates skills from them and records uncaught work as proposals | published |
+| [`@vasilvestre/opencode-agents`](https://github.com/vasilvestre/opencode-agents) | OpenCode v2 plugin that registers a set of Markdown agents and slash commands without the harness | source only |
 
 ### Agents, commands, instructions, skills
 
@@ -161,16 +162,23 @@ node install.mjs
 
 The script does two things:
 
-1. It links each non-deprecated submodule into `~/.config/opencode/plugins/`.
+1. It links each default submodule into `~/.config/opencode/plugins/`. The deprecated resumer and the optional `opencode-agents` plugin stay out; pick either with `--interactive`.
 2. It prints the `plugins` and `instructions` lines to add to your config, the `cp` commands for agents and commands, and the `npx skills add` command for skills.
 
 Options:
 
 ```sh
-node install.mjs --interactive             # choose plugins, agents and commands one by one
-node install.mjs --dry-run                 # show what it would link, change nothing
+node install.mjs --interactive               # choose plugins, agents and commands one by one
+node install.mjs --files                     # copy agents and commands, link no plugin
+node install.mjs --files --dry-run           # show what --files would copy, change nothing
+node install.mjs --files --force             # overwrite files that differ
+node install.mjs --dry-run                   # show what it would link, change nothing
 node install.mjs --config /path/to/opencode  # use another config directory
 ```
+
+`--files` copies the agents and commands only. It links no plugins, prints no
+config block, and works from a clone without submodules. It refuses to run with
+`--interactive`.
 
 With `--interactive`, the script prints each description and asks a yes/no
 question. When a file already exists and differs, it shows a `git diff` and asks
@@ -181,8 +189,37 @@ Already cloned without submodules? Run `git submodule update --init --recursive`
 
 ## Install the files
 
-`install.mjs` prints these commands. They copy agents, commands, and
-instructions into your OpenCode config directory. Copy only what you want.
+`node install.mjs --files` copies the agents and commands into your OpenCode
+config directory, and updates the copies on a later run.
+
+```sh
+node install.mjs --files --dry-run        # show every action, write nothing
+node install.mjs --files                  # copy missing files, keep files that differ
+node install.mjs --files --force          # overwrite files that differ
+node install.mjs --files --config /path/to/opencode
+```
+
+A missing file is copied. An identical file is reported unchanged. When a file
+in your config directory differs, the script prints a diff and keeps your file,
+so your own edits survive an update. Pass `--force` to overwrite it. The script
+refuses to combine `--files` with `--interactive`.
+
+The standalone plugin `vasilvestre/opencode-agents` registers the same agents
+and commands from one package. Its npm publication is pending trusted-publisher
+setup; until then, link the submodule with `--interactive` or use the file
+copies above. Once published, install it with:
+
+```bash
+opencode plugin add @vasilvestre/opencode-agents
+```
+
+The default `install.mjs` skips this plugin so the agents are not applied
+twice. Do not combine the plugin with copied files unless you disable the
+matching group in the plugin options.
+
+Without `--files`, `install.mjs` prints these commands. They copy agents,
+commands, and instructions into your OpenCode config directory. Copy only what
+you want.
 
 ```bash
 mkdir -p ~/.config/opencode/{agents,commands,instructions}

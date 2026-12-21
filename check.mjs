@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 
 const ROOT = path.dirname(new URL(import.meta.url).pathname)
@@ -102,6 +103,83 @@ const dryRun = spawnSync(process.execPath, [path.join(ROOT, 'install.mjs'), '--d
 assert.equal(dryRun.status, 0, 'default install dry-run failed')
 assert.match(dryRun.stdout, /would link .*opencode-plain-style/)
 assert.doesNotMatch(dryRun.stdout, /opencode-background-resumer/)
+assert.doesNotMatch(dryRun.stdout, /opencode-agents/)
+
+// --files copies agents and commands and nothing else. It writes only when
+// --dry-run is absent, and it overwrites a differing file only with --force.
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'install-files-'))
+const installFiles = (...args) =>
+  spawnSync(process.execPath, [path.join(ROOT, 'install.mjs'), '--files', '--config', tmp, ...args], {
+    encoding: 'utf8',
+  })
+const agentNames = fs
+  .readdirSync(path.join(ROOT, 'agents'))
+  .filter((f) => f.endsWith('.md') && f !== 'README.md')
+const commandNames = fs
+  .readdirSync(path.join(ROOT, 'commands'))
+  .filter((f) => f.endsWith('.md') && f !== 'README.md')
+
+try {
+  const dryFiles = installFiles('--dry-run')
+  assert.equal(dryFiles.status, 0, '--files --dry-run failed')
+  assert.match(dryFiles.stdout, /would copy/)
+  assert.doesNotMatch(dryFiles.stdout, /would link/)
+  assert.doesNotMatch(dryFiles.stdout, /Add these lines/)
+  assert.equal(fs.existsSync(path.join(tmp, 'agents')), false, '--files --dry-run created agents')
+  assert.equal(fs.existsSync(path.join(tmp, 'commands')), false, '--files --dry-run created commands')
+
+  const copied = installFiles()
+  assert.equal(copied.status, 0, '--files failed')
+  for (const file of agentNames) {
+    assert.ok(fs.existsSync(path.join(tmp, 'agents', file)), `--files did not copy agents/${file}`)
+  }
+  for (const file of commandNames) {
+    assert.ok(fs.existsSync(path.join(tmp, 'commands', file)), `--files did not copy commands/${file}`)
+  }
+
+  const unchanged = installFiles()
+  assert.equal(unchanged.status, 0, '--files rerun failed')
+  assert.match(unchanged.stdout, /unchanged/)
+
+  const target = path.join(tmp, 'agents', 'planner.md')
+  fs.writeFileSync(target, 'edited by the user\n')
+
+  const kept = installFiles()
+  assert.equal(kept.status, 0, '--files keep failed')
+  assert.match(kept.stdout, /differs:/)
+  assert.match(kept.stdout, /kept yours/)
+  assert.match(kept.stdout, /--force/)
+  assert.equal(fs.readFileSync(target, 'utf8'), 'edited by the user\n', '--files overwrote without --force')
+
+  const wouldKeep = installFiles('--dry-run')
+  assert.equal(wouldKeep.status, 0, '--files --dry-run keep failed')
+  assert.match(wouldKeep.stdout, /would keep/)
+  assert.equal(fs.readFileSync(target, 'utf8'), 'edited by the user\n', '--files --dry-run changed the file')
+
+  const wouldOverwrite = installFiles('--dry-run', '--force')
+  assert.equal(wouldOverwrite.status, 0, '--files --dry-run --force failed')
+  assert.match(wouldOverwrite.stdout, /would overwrite/)
+  assert.equal(fs.readFileSync(target, 'utf8'), 'edited by the user\n', '--files --dry-run --force changed the file')
+
+  const forced = installFiles('--force')
+  assert.equal(forced.status, 0, '--files --force failed')
+  assert.match(forced.stdout, /overwrote/)
+  assert.equal(
+    fs.readFileSync(target, 'utf8'),
+    fs.readFileSync(path.join(ROOT, 'agents', 'planner.md'), 'utf8'),
+    '--files --force did not overwrite the file',
+  )
+
+  const conflict = spawnSync(
+    process.execPath,
+    [path.join(ROOT, 'install.mjs'), '--files', '--interactive', '--config', tmp],
+    { encoding: 'utf8', input: '' },
+  )
+  assert.equal(conflict.status, 1, '--files accepted --interactive')
+  assert.match(conflict.stderr, /cannot be combined/)
+} finally {
+  fs.rmSync(tmp, { recursive: true, force: true })
+}
 
 // The version table in plugins/README.md drifts as soon as a submodule
 // releases, and nothing else notices. Compare it with each package.json.
@@ -122,6 +200,27 @@ for (const [, folderCell, packageCell, versionCell] of pluginRows) {
   assert.equal(packageCell.replaceAll('`', ''), pkg.name, `${folder}: README names ${packageCell}, package.json names ${pkg.name}`)
   assert.ok(versionCell.startsWith(pkg.version), `${folder}: README says ${versionCell}, package.json says ${pkg.version}`)
   assert.ok(fs.existsSync(path.join(ROOT, 'plugins', folder, 'AGENTS.md')), `${folder}: AGENTS.md is missing`)
+}
+
+// opencode-agents ships byte-for-byte copies of the root agent and command
+// Markdown. Drift means an install path silently serves two different prompts.
+for (const [dir, names] of [
+  ['agents', agentNames],
+  ['commands', commandNames],
+]) {
+  const copyDir = path.join(ROOT, 'plugins/opencode-agents', dir)
+  const copies = fs
+    .readdirSync(copyDir)
+    .filter((f) => f.endsWith('.md') && f !== 'README.md')
+    .sort()
+  assert.deepEqual(copies, [...names].sort(), `plugins/opencode-agents/${dir} has a different file list`)
+  for (const name of names) {
+    assert.equal(
+      fs.readFileSync(path.join(copyDir, name), 'utf8'),
+      fs.readFileSync(path.join(ROOT, dir, name), 'utf8'),
+      `plugins/opencode-agents/${dir}/${name} differs from ${dir}/${name}`,
+    )
+  }
 }
 
 console.log(
