@@ -5,12 +5,30 @@ The local suites in `../suite/` use tasks written for this harness, and plain Op
 | Arm | What runs |
 | --- | --- |
 | `bare` | OpenCode alone: no plugin, no skill, no mount |
-| `harness` | Every harness plugin and the 9 skills, AWF disabled |
-| `harness-awf` | The full harness, and the task routed through the `bench-task` workflow |
-| `harness-no-plain-style` | The `harness` arm without plain-style, its largest fixed prompt cost |
-| `harness-no-hint` | The `harness` arm without shell-guard's system prompt hint |
+| `harness-<version>` | Every harness plugin and skill of that version, AWF disabled |
+| `harness-awf-<version>` | The full harness, and the task routed through the `bench-task` workflow |
+| `harness-no-plain-style-<version>` | The `harness` arm without plain-style, its largest fixed prompt cost |
+| `harness-no-hint-<version>` | The `harness` arm without shell-guard's system prompt hint |
 
-`harness` against `bare` measures the plugins and skills. `harness-awf` against `harness` measures AWF alone. `harness-no-plain-style` against `harness` (`report.mjs --baseline harness`) prices plain-style, and `harness-no-hint` against `harness` shows whether shell-guard's hint prevents refused shell reads. `run.mjs --arms` picks the arms of a run, so this one stays optional on `main`. All three arms use the same model, the same pinned OpenCode version (Harbor installs it into the task container) and the same permissions. OpenCode's `websearch` and `webfetch` tools are denied in every arm: in a headless run their approval request cannot be answered and ends the run in an error, and a search could find published solutions. Shell access to the network stays as the task allows.
+`harness` against `bare` measures the plugins and skills. `harness-awf` against `harness` measures AWF alone. `harness-no-plain-style` against `harness` (`report.mjs --baseline harness`) prices plain-style, and `harness-no-hint` against `harness` shows whether shell-guard's hint prevents refused shell reads. `run.mjs --arms` picks the arms of a run. All arms use the same model, the same pinned OpenCode version (Harbor installs it into the task container) and the same permissions. OpenCode's `websearch` and `webfetch` tools are denied in every arm: in a headless run their approval request cannot be answered and ends the run in an error, and a search could find published solutions. Shell access to the network stays as the task allows.
+
+## Harness versions
+
+Every arm but `bare` runs one version of the harness, and its name ends with that version: `harness-0.2.6`, `harness-awf-0.2.6`. The version is the one in `harness/package.json` (`@vasilvestre/opencode-harness`). `suites.json` lists the versions to compare under `harnessVersions`, oldest first:
+
+- `main` runs `bare`, then `harness` and `harness-awf` for every listed version, so an older and a newer harness compare inside one run, task by task. `report.mjs --baseline harness-0.2.5` puts the newer version against the older.
+- `smoke` and `ablation` run the newest version.
+
+Each version is a bench image, `opencode-harness-bench:<version>`, plus a copy of its skills in `../.skills/<version>/` (Harbor injects skills from a host path, so the copy keeps each version on its own skills). `build.sh` labels the image with the harness version, the commit and a hash of everything it contains, tags it with the version and copies its skills. It refuses to reuse a version tag for a different content: bump the version in `harness/package.json` before benchmarking a change, or set `ALLOW_RETAG=1` to replace it on purpose.
+
+`run.mjs` checks that every version's image and skills copy exist, and records each image's ID, commit and content hash in `run.json`. A resumed run refuses to continue on a changed image. The report prints the versions it covers, and the leaderboard shows the harness commit of each versioned arm.
+
+To adopt an image built before version tags, tag it and copy its skills:
+
+```bash
+docker tag opencode-harness-bench:local opencode-harness-bench:0.2.5
+harness/bench/harbor/snapshot-skills.sh opencode-harness-bench:0.2.5 0.2.5
+```
 
 ## Two pools
 
@@ -20,7 +38,7 @@ The local suites in `../suite/` use tasks written for this harness, and plain Op
 
 Each public task brings its own image. The harness arms mount the harness from the bench image, read-only, with Docker image mounts:
 
-| From `opencode-harness-bench:local` | To |
+| From `opencode-harness-bench:<version>` | To |
 | --- | --- |
 | `/opt/opencode-harness` | `/opt/opencode-harness` |
 | `/opt/awf` | `/opt/awf` |
@@ -85,7 +103,7 @@ With 15 frozen tasks and 5 samples per arm, each arm has 75 trials. A pass-rate 
 | File | Purpose |
 | --- | --- |
 | `suites.json` | Model, OpenCode version, dataset pin, task pool, images, frozen subset, sample counts |
-| `make-jobs.mjs` | Writes `jobs/*.json` for smoke (every arm), calibrate (`bare`), main (`bare`, `harness`, `harness-awf`) and ablation; `--check` fails on drift |
+| `make-jobs.mjs` | Writes `jobs/*.json` for smoke (every arm on the newest version), calibrate (`bare`), main (`bare`, then `harness` and `harness-awf` per version) and ablation; `--check` fails on drift |
 | `jobs/` | Generated Harbor job files, one per suite, subset and arm |
 | `check-images.sh` | Checks the bundle mount and validates the bench workflows in every task image, no model call |
 | `run.mjs` | Runs a subset with interleaved arms |

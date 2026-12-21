@@ -83,6 +83,12 @@ trial('bare-s3', 'b__i', { arm: 'bare', task: 'b', reward: null, exception: 'Env
 trial('harness-awf-s3', 'c__t', { arm: 'harness-awf', task: 'c', reward: 1, exception: 'AgentTimeoutError', input: 2000, cache: 1500 })
 trial('harness-awf-s3', 'b__t', { arm: 'harness-awf', task: 'b', reward: 0, exception: 'AgentTimeoutError', input: 2000, cache: 1500 })
 
+// run.json records the harness image of each versioned arm.
+fs.writeFileSync(
+  path.join(root, 'run.json'),
+  JSON.stringify({ runId: 'r', suite: 'tb21', subset: 'main', model: 'm', harness: { '0.2.6': { image: 'opencode-harness-bench:0.2.6', id: 'abc123', commit: 'f0102b3', content: 'feed' } } }),
+)
+
 const trials = findTrials([root]).map(parseTrial)
 assert.equal(trials.length, 16, 'job directories are not trials')
 const outcome = (name) => trials.find((t) => t.dir.endsWith(name)).outcome
@@ -149,6 +155,7 @@ assert.deepEqual(JSON.parse(fs.readFileSync(suites, 'utf8')).suites.s.frozen, []
 
 const json = JSON.parse(execFileSync(process.execPath, [path.join(HERE, 'report.mjs'), root, '--json', '--price', 'in=1,cache=0.1,out=2'], { encoding: 'utf8' }))
 assert.equal(json.baseline, 'bare')
+assert.equal(json.harness['0.2.6'].commit, 'f0102b3')
 assert.equal(json.summary.bare.scored, 6)
 assert.equal(json.summary.bare.outcomes.provider, 1)
 assert.equal(json.summary.bare.outcomes.infra, 1)
@@ -168,6 +175,7 @@ assert.ok(Math.abs(json.paired['harness-awf'].inputRatio.point - 3.5) < 1e-9)
 assert.equal(json.summary['harness-awf'].peakContext.max, 99999)
 assert.equal(json.summary['harness-awf'].firstRequest.median, 10)
 const md = execFileSync(process.execPath, [path.join(HERE, 'report.mjs'), root], { encoding: 'utf8' })
+assert.match(md, /Harness 0\.2\.6: image `opencode-harness-bench:0\.2\.6` \(abc123\), commit f0102b3, content feed\./)
 assert.match(md, /## Scoreboard/)
 assert.match(md, /## Verdict/)
 assert.match(md, /## Where the tokens difference comes from/)
@@ -175,7 +183,7 @@ assert.match(md, /\| a \| 1\.1k \| 3\.7k \| \+2\.6k \|/)
 assert.match(md, /\| harness-awf \| 3 \| .* \| \*\*(not worse|inconclusive)\*\* \| 2\.15× /)
 assert.match(md, /## Fixed prompt cost/)
 assert.match(md, /\| shell-guard \/ shell \/ block \/ repeat \| 0\.75 \|/)
-assert.match(md, /\| 1 \| `null` \| harness-awf \| \*\*75%\*\*/)
+assert.match(md, /\| 1 \| `m` \| harness-awf \| \*\*75%\*\*/)
 assert.match(md, /## Paired against `bare`/)
 assert.match(md, /\| a \| 1\/2 \(\+1 dropped\)/)
 

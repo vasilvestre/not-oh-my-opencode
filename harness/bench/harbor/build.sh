@@ -28,6 +28,8 @@ need_dir() {
 }
 
 command -v docker >/dev/null 2>&1 || die "docker is not on PATH"
+command -v node >/dev/null 2>&1 || die "node is not on PATH"
+command -v sha256sum >/dev/null 2>&1 || die "sha256sum is not on PATH"
 command -v rsync >/dev/null 2>&1 || die "rsync is not on PATH"
 
 need_dir "$REPO_ROOT/harness"
@@ -100,8 +102,25 @@ if find "$CTX" -type f -name '.env*' | grep -q .; then
   die "build context contains a .env file"
 fi
 
-printf 'building %s from %s\n' "$IMAGE" "$CTX"
-docker build --file "$HERE/Dockerfile" --tag "$IMAGE" "$CTX"
+# Labels that say which harness this image holds. The version comes from the
+# harness package; the content hash covers every file of the build context, so
+# two builds with the same version and different plugins, skills or tools get
+# different hashes. build-bench.sh refuses to reuse a version tag for a
+# different content.
+HARNESS_VERSION="$(node -p "require('$REPO_ROOT/harness/package.json').version")"
+HARNESS_COMMIT="$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+if [ -n "$(git -C "$REPO_ROOT" status --porcelain --ignore-submodules=none -- harness plugins skills agents instructions commands 2>/dev/null)" ]; then
+  HARNESS_COMMIT="$HARNESS_COMMIT-dirty"
+fi
+HARNESS_CONTENT="$(cd "$CTX" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16)"
+export HARNESS_VERSION HARNESS_COMMIT HARNESS_CONTENT
+
+printf 'building %s from %s (harness %s, commit %s, content %s)\n' "$IMAGE" "$CTX" "$HARNESS_VERSION" "$HARNESS_COMMIT" "$HARNESS_CONTENT"
+docker build --file "$HERE/Dockerfile" \
+  --label "org.vasilvestre.harness.version=$HARNESS_VERSION" \
+  --label "org.vasilvestre.harness.commit=$HARNESS_COMMIT" \
+  --label "org.vasilvestre.harness.content=$HARNESS_CONTENT" \
+  --tag "$IMAGE" "$CTX"
 
 printf 'building derived bench image\n'
 "$HERE/build-bench.sh"

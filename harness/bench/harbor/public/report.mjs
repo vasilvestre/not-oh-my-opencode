@@ -161,6 +161,9 @@ const record = {
   opencodeVersion: manifests.find(Boolean)?.opencodeVersion ?? null,
   baseline,
   margin,
+  // Which harness each versioned arm ran, from run.mjs: image ID, commit and
+  // content hash per version.
+  harness: Object.assign({}, ...manifests.map((m) => m?.harness ?? {})),
   price,
   summary,
   paired,
@@ -174,6 +177,10 @@ if (args.includes('--json')) {
   lines.push('')
   lines.push(`Model \`${record.model}\`, OpenCode ${record.opencodeVersion}, commit ${commit ?? '?'}. Rates count scored trials only: provider and infrastructure failures are listed apart.`)
   lines.push('')
+  for (const [version, h] of Object.entries(record.harness)) {
+    lines.push(`Harness ${version}: image \`${h.image}\` (${h.id}), commit ${h.commit ?? 'unlabelled'}, content ${h.content ?? 'unlabelled'}.`)
+  }
+  if (Object.keys(record.harness).length) lines.push('')
   lines.push('## Scoreboard')
   lines.push('')
   lines.push('Score: share of scored trials the hidden tests accept, on this subset only. It ranks the arms against each other; it is not comparable with the public leaderboard, which runs every task.')

@@ -16,8 +16,9 @@ shift || true
 command -v docker >/dev/null 2>&1 || { echo "check-images: docker is not on PATH" >&2; exit 1; }
 command -v node >/dev/null 2>&1 || { echo "check-images: node is not on PATH" >&2; exit 1; }
 
-BUNDLE="$(node -p "require('$HERE/suites.json').bundleImage")"
-docker image inspect "$BUNDLE" >/dev/null 2>&1 || { echo "check-images: missing $BUNDLE, run build.sh first" >&2; exit 1; }
+# The newest harness version by default; BUNDLE picks another image.
+BUNDLE="${BUNDLE:-$(node -p "const s = require('$HERE/suites.json'); s.bundleRepository + ':' + s.harnessVersions.at(-1)")}"
+docker image inspect "$BUNDLE" >/dev/null 2>&1 || { echo "check-images: missing $BUNDLE, run build.sh first, or tag an existing bench image with that version" >&2; exit 1; }
 
 if [ "$#" -gt 0 ]; then
   tasks=("$@")

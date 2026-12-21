@@ -90,7 +90,7 @@ RUN set -eu; \
     awf workflow list; \
     awf workflow list --format json | jq -e 'any(.[]; .name == "vasilvestre" and (.workflows | length) == 15)' >/dev/null; \
     awf workflow list --format json | jq -e 'any(.[]; .name == "(global)" and (.workflows | index("ask-pr")) != null and (.workflows | index("squash-pr")) != null)' >/dev/null; \
-    test "$(find /opt/opencode/skills -mindepth 1 -maxdepth 1 -type d | wc -l)" -eq 8; \
+    test "$(find /opt/opencode/skills -mindepth 1 -maxdepth 1 -type d | wc -l)" -ge 1; \
     for skill in /opt/opencode/skills/*/; do test -f "$skill/SKILL.md"; done; \
     node -e "import('/opt/opencode-harness/index.js').then(m => { if (Object.keys(m.registry).length !== 13) process.exit(1); })"; \
     rtk --version; \

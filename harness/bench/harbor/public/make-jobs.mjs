@@ -12,6 +12,12 @@ import path from 'node:path'
 const HERE = path.dirname(new URL(import.meta.url).pathname)
 const JOBS = path.join(HERE, 'jobs')
 const spec = JSON.parse(fs.readFileSync(path.join(HERE, 'suites.json'), 'utf8'))
+if (!Array.isArray(spec.harnessVersions) || spec.harnessVersions.length === 0) {
+  throw new Error('suites.json: harnessVersions must list at least one harness version, oldest first')
+}
+for (const v of spec.harnessVersions) {
+  if (!/^[A-Za-z0-9._-]+$/.test(v)) throw new Error(`suites.json: bad harness version ${v}`)
+}
 const check = process.argv.includes('--check')
 
 // The harness lives in the bench image. Public tasks bring their own images,
@@ -57,39 +63,43 @@ function awfRoute(model) {
   ].join('\n')
 }
 
+// Arm kinds. Every kind but `bare` runs one harness version: it mounts that
+// version's bench image and injects that version's skills, copied from the
+// image by snapshot-skills.sh. The arm name carries the version, for example
+// `harness-0.2.6`, so reports and the leaderboard say which harness ran.
 const ARMS = {
   // Plain OpenCode: no plugin, no skill, no mount.
   bare: () => ({ plugins: [], mounts: null, skills: [], extra: [] }),
   // Every harness plugin and skill except AWF.
-  harness: () => ({
+  harness: (v) => ({
     plugins: [
       {
         package: '/opt/opencode-harness',
         options: { log: '/logs/agent/harness-metrics.jsonl', disabled: ['awf'] },
       },
     ],
-    mounts: bundleMounts(spec.bundleImage),
-    skills: ['./skills'],
+    mounts: bundleMounts(imageFor(v)),
+    skills: [skillsFor(v)],
     extra: [],
   }),
   // The harness arm without plain-style, the largest fixed prompt cost
   // (about 2.2k tokens per request on the local overhead task). Paired with
   // `harness`, it prices plain-style in tokens and in score.
-  'harness-no-plain-style': () => ({
+  'harness-no-plain-style': (v) => ({
     plugins: [
       {
         package: '/opt/opencode-harness',
         options: { log: '/logs/agent/harness-metrics.jsonl', disabled: ['awf', 'plain-style'] },
       },
     ],
-    mounts: bundleMounts(spec.bundleImage),
-    skills: ['./skills'],
+    mounts: bundleMounts(imageFor(v)),
+    skills: [skillsFor(v)],
     extra: [],
   }),
   // The harness arm without shell-guard's system prompt hint. Paired with
   // `harness`, it shows whether the hint prevents refused shell reads (the
   // shell-guard / block / read row) and what that saves.
-  'harness-no-hint': () => ({
+  'harness-no-hint': (v) => ({
     plugins: [
       {
         package: '/opt/opencode-harness',
@@ -100,12 +110,12 @@ const ARMS = {
         },
       },
     ],
-    mounts: bundleMounts(spec.bundleImage),
-    skills: ['./skills'],
+    mounts: bundleMounts(imageFor(v)),
+    skills: [skillsFor(v)],
     extra: [],
   }),
   // The full harness, with the task routed through bench-task.
-  'harness-awf': () => ({
+  'harness-awf': (v) => ({
     plugins: [
       {
         package: '/opt/opencode-harness',
@@ -124,14 +134,25 @@ const ARMS = {
         },
       },
     ],
-    mounts: bundleMounts(spec.bundleImage),
-    skills: ['./skills'],
+    mounts: bundleMounts(imageFor(v)),
+    skills: [skillsFor(v)],
     extra: [awfRoute(spec.model)],
   }),
 }
 
-function job(suiteName, suite, subset, arm, tasks) {
-  const parts = ARMS[arm]()
+function imageFor(version) {
+  return `${spec.bundleRepository}:${version}`
+}
+function skillsFor(version) {
+  return `./harness/bench/harbor/.skills/${version}`
+}
+function armName(kind, version) {
+  return kind === 'bare' ? 'bare' : `${kind}-${version}`
+}
+
+function job(suiteName, suite, subset, kind, version, tasks) {
+  const arm = armName(kind, version)
+  const parts = ARMS[kind](version)
   // Harbor names registry tasks with the dataset namespace, while suites.json
   // and the image map use the short name.
   const namespace = suite.dataset.name.split('/')[0]
@@ -177,16 +198,23 @@ function job(suiteName, suite, subset, arm, tasks) {
 
 const want = new Map()
 for (const [suiteName, suite] of Object.entries(spec.suites)) {
+  const versions = spec.harnessVersions
+  const latest = versions.at(-1)
   const subsets = [
-    ['smoke', suite.smoke, Object.keys(ARMS)],
+    // Every kind on the newest version, to check the setup.
+    ['smoke', suite.smoke, Object.keys(ARMS).map((kind) => [kind, latest])],
     // Calibration measures headroom on plain OpenCode only.
-    ['calibrate', suite.pool, ['bare']],
-    // The verdict: plain OpenCode, the harness, the harness with AWF.
-    ['main', suite.frozen, ['bare', 'harness', 'harness-awf']],
-    // One component removed at a time, on short frozen tasks where a fixed
-    // prompt difference shows with few trials. Paired with `harness`.
-    // Generated once the frozen list exists, like main.
-    ['ablation', suite.frozen?.length ? suite.ablation : [], ['harness', 'harness-no-hint', 'harness-no-plain-style']],
+    ['calibrate', suite.pool, [['bare', null]]],
+    // The verdict: plain OpenCode, then the harness and the harness with AWF
+    // for every version listed, so versions compare inside one run.
+    ['main', suite.frozen, [['bare', null], ...versions.flatMap((v) => [['harness', v], ['harness-awf', v]])]],
+    // One component removed at a time on the newest version, on short frozen
+    // tasks where a fixed prompt difference shows with few trials.
+    [
+      'ablation',
+      suite.frozen?.length ? suite.ablation : [],
+      ['harness', 'harness-no-hint', 'harness-no-plain-style'].map((kind) => [kind, latest]),
+    ],
   ]
   for (const [subset, tasks, arms] of subsets) {
     if (!tasks?.length) continue
@@ -194,9 +222,9 @@ for (const [suiteName, suite] of Object.entries(spec.suites)) {
       if (!suite.pool.includes(task)) throw new Error(`${suiteName}.${subset}: ${task} is not in the pool`)
       if (subset === 'ablation' && !suite.frozen.includes(task)) throw new Error(`${suiteName}.ablation: ${task} is not frozen`)
     }
-    for (const arm of arms) {
-      const file = `${suiteName}-${subset}-${arm}.json`
-      want.set(file, `${JSON.stringify(job(suiteName, suite, subset, arm, tasks), null, 2)}\n`)
+    for (const [kind, version] of arms) {
+      const file = `${suiteName}-${subset}-${armName(kind, version)}.json`
+      want.set(file, `${JSON.stringify(job(suiteName, suite, subset, kind, version, tasks), null, 2)}\n`)
     }
   }
 }

@@ -1,7 +1,10 @@
 {
   "model": "opencode-go/deepseek-v4.1-flash",
   "opencodeVersion": "2.6.3",
-  "bundleImage": "opencode-harness-bench:local",
+  "bundleRepository": "opencode-harness-bench",
+  "harnessVersions": [
+    "0.2.5"
+  ],
   "concurrentTrials": 4,
   "suites": {
     "tb21": {

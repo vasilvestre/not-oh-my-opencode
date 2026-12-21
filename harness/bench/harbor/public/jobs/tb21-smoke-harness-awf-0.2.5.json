@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "job_name": "tb21-smoke-harness-no-plain-style",
+  "job_name": "tb21-smoke-harness-awf-0.2.5",
   "jobs_dir": "harness/bench/harbor/jobs/public",
   "n_samples": 1,
   "n_concurrent_trials": 4,
@@ -13,7 +13,7 @@
       "name": "opencode-v2",
       "model_name": "opencode-go/deepseek-v4.1-flash",
       "skills": [
-        "./skills"
+        "./harness/bench/harbor/.skills/0.2.5"
       ],
       "kwargs": {
         "version": "2.6.3",
@@ -73,10 +73,16 @@
               "package": "/opt/opencode-harness",
               "options": {
                 "log": "/logs/agent/harness-metrics.jsonl",
-                "disabled": [
-                  "awf",
-                  "plain-style"
-                ]
+                "plugins": {
+                  "awf": {
+                    "awfBin": "/usr/local/sbin/awf",
+                    "opencodeBin": "/root/.harbor/agents/opencode-v2/node_modules/.bin/opencode",
+                    "packsDir": "/opt/awf/workflow-packs",
+                    "dotsHome": "/opt/opencode-dots",
+                    "workflowsDir": "/opt/opencode-dots/workflows",
+                    "stateDir": "/logs/agent/awf-state"
+                  }
+                }
               }
             }
           ]
@@ -84,7 +90,7 @@
       },
       "env": {
         "OPENCODE_API_KEY": "${OPENCODE_API_KEY}",
-        "BENCH_ARM": "harness-no-plain-style"
+        "BENCH_ARM": "harness-awf-0.2.5"
       }
     }
   ],
@@ -101,7 +107,7 @@
     "mounts": [
       {
         "type": "image",
-        "source": "opencode-harness-bench:local",
+        "source": "opencode-harness-bench:0.2.5",
         "target": "/opt/opencode-harness",
         "read_only": true,
         "image": {
@@ -110,7 +116,7 @@
       },
       {
         "type": "image",
-        "source": "opencode-harness-bench:local",
+        "source": "opencode-harness-bench:0.2.5",
         "target": "/opt/awf",
         "read_only": true,
         "image": {
@@ -119,7 +125,7 @@
       },
       {
         "type": "image",
-        "source": "opencode-harness-bench:local",
+        "source": "opencode-harness-bench:0.2.5",
         "target": "/opt/opencode-dots",
         "read_only": true,
         "image": {
@@ -128,7 +134,7 @@
       },
       {
         "type": "image",
-        "source": "opencode-harness-bench:local",
+        "source": "opencode-harness-bench:0.2.5",
         "target": "/usr/local/sbin",
         "read_only": true,
         "image": {
@@ -136,5 +142,8 @@
         }
       }
     ]
-  }
+  },
+  "extra_instructions": [
+    "## Route the task through the bench-task workflow\n\nThis run measures the `bench-task` workflow. If you have the `awf_run` tool, use it for the task above:\n\n1. Write the task text above, verbatim and complete, to `/tmp/bench-task.md`.\n2. Call `awf_run` with `{\"workflow\": \"bench-task\", \"inputs\": {\"dir\": \"<the task's working directory, /app when the task names none>\", \"task_file\": \"/tmp/bench-task.md\", \"model\": \"opencode-go/deepseek-v4.1-flash\"}, \"wait\": true}`. The call blocks until the workflow ends. Do not call `awf_follow` in a loop and do not end your turn while it runs.\n3. When it returns, read `/logs/agent/awf-state/bench-task/review.md` if it exists. If the workflow failed, or the review still lists unmet requirements, finish the task yourself and check it.\n\nIf `awf_run` is not available, do the task directly."
+  ]
 }

@@ -62,6 +62,8 @@ for (const r of records) {
       costPerPass: s.costPerPass,
       delta: r.paired?.[arm]?.passDelta ?? null,
       perSolve: r.paired?.[arm]?.tokensPerPass ?? null,
+      // The harness commit of a versioned arm, else the report's checkout.
+      harnessCommit: Object.entries(r.harness ?? {}).find(([v]) => arm.endsWith(`-${v}`))?.[1]?.commit ?? null,
       costSolve: r.paired?.[arm]?.costPerPass ?? null,
       baseline: r.baseline,
     })
@@ -99,7 +101,7 @@ for (const [group, list] of groups) {
     const perSolve = row.arm === row.baseline || !row.perSolve ? '–' : `${row.perSolve.point.toFixed(2)}× (${row.perSolve.low.toFixed(2)}–${row.perSolve.high.toFixed(2)})`
     const costSolve = row.arm === row.baseline || !row.costSolve ? '–' : `${row.costSolve.point.toFixed(2)}× (${row.costSolve.low.toFixed(2)}–${row.costSolve.high.toFixed(2)})`
     out.push(
-      `| ${i + 1} | \`${row.model}\` | ${row.arm} | **${pct(row.score)}** (${pct(row.ci[0])}–${pct(row.ci[1])}) | ${delta} | ${perSolve} | ${costSolve} | ${row.tasks} × ${row.tasks ? (row.trials / row.tasks).toFixed(1) : '–'} | ${k(row.peak.median)} / ${k(row.peak.max)} | ${k(row.inputPerTrial)} | ${k(row.outputPerTrial)} | ${k(row.tokensPerPass)} | ${money(row.costPerPass)} | ${row.opencode} | ${row.commit} | ${row.date} |`,
+      `| ${i + 1} | \`${row.model}\` | ${row.arm} | **${pct(row.score)}** (${pct(row.ci[0])}–${pct(row.ci[1])}) | ${delta} | ${perSolve} | ${costSolve} | ${row.tasks} × ${row.tasks ? (row.trials / row.tasks).toFixed(1) : '–'} | ${k(row.peak.median)} / ${k(row.peak.max)} | ${k(row.inputPerTrial)} | ${k(row.outputPerTrial)} | ${k(row.tokensPerPass)} | ${money(row.costPerPass)} | ${row.opencode} | ${row.harnessCommit ?? row.commit} | ${row.date} |`,
     )
   })
   out.push('')
