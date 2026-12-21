@@ -27,7 +27,7 @@ edits that file for you.
 
 | Folder | Package | Version | What it does |
 | --- | --- | --- | --- |
-| `opencode-plain-style` | `@vasilvestre/opencode-plain-style` | 1.3.2 | Injects a plain-language rulebook into every system prompt |
+| `opencode-plain-style` | `@vasilvestre/opencode-plain-style` | 1.3.3 | Injects a plain-language rulebook into every system prompt |
 | `opencode-dream-memory` | `@vasilvestre/opencode-dream-memory` | 0.5.2 | Injects memory that survives compaction |
 | `opencode-comment-checker` | `@vasilvestre/opencode-comment-checker` | 1.0.3 | Flags comments that add nothing after an edit |
 | `opencode-hashline-edit` | `@vasilvestre/opencode-hashline-edit` | 1.2.3 | `LINE#ID` anchors that reject stale edits |

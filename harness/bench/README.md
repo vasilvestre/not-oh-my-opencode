@@ -98,7 +98,7 @@ The fixture directory is copied fresh into `/tmp/opencode/harness-bench/<run>/..
 
 Task `mcp` servers override the ambient stubs, so a task can enable one server for every arm of that task. Any other server injected into the config is marked `disabled: true` with a `true` stub command before a cell runs.
 
-`tasks/plain-style.mjs` is the worked example. It copies a tiny CLI repository, asks the model to write `docs/install.md`, and scores the file with the deterministic `plain-style` scorer. Pass requires six doc-relevant rules: short sentences, requirements as facts, no vague intensifiers, `Next:` line present, no em dash and no Google style. The scorer file lives in `plugins/opencode-plain-style/bench/score.mjs`.
+`tasks/plain-style.mjs` is the worked example. It copies a tiny CLI repository, asks the model to write `docs/install.md`, and scores the file with the deterministic `plain-style` scorer. Pass requires six doc-relevant rules: short sentences, requirements as facts, no vague intensifiers, no `Next:` line in docs, no em dash and no Google style. The scorer file lives in `plugins/opencode-plain-style/bench/score.mjs`.
 
 ## Current tasks
 

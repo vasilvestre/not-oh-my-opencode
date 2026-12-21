@@ -55,11 +55,6 @@ tiny greet
 \`\`\`
 
 The command prints a greeting that uses the configured text.
-
-Next:
-\`\`\`sh
-tiny greet --help
-\`\`\`
 `;
 
 const BAD_INSTALL = 'Please just run the very simple install command \u2014 it should work for etc.\n';
@@ -284,6 +279,13 @@ const run = async () => {
   const bad = plainStyleTask.check(fixtureDir, {});
   assert.equal(bad.pass, false);
   assert.match(bad.reason, /R17/);
+  fs.writeFileSync(
+    path.join(fixtureDir, OUTPUT_FILE),
+    `${GOOD_INSTALL}\nNext:\n\`\`\`sh\ntiny greet --help\n\`\`\`\n`,
+  );
+  const withNext = plainStyleTask.check(fixtureDir, {});
+  assert.equal(withNext.pass, false);
+  assert.match(withNext.reason, /R16/);
   fs.writeFileSync(path.join(fixtureDir, OUTPUT_FILE), GOOD_INSTALL);
   const good = plainStyleTask.check(fixtureDir, {});
   assert.equal(good.pass, true, good.reason ?? 'reference install should pass');
