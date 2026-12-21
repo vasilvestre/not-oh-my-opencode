@@ -2,7 +2,7 @@
 
 ## OVERVIEW
 
-Eight self-contained skill directories plus `README.md`; the skills.sh CLI installs them, and `install.mjs` never does.
+Nine self-contained skill directories plus `README.md`; the skills.sh CLI installs them, and `install.mjs` never does.
 
 ## STRUCTURE
 
@@ -16,10 +16,11 @@ skills/
 ├── init-deep/              SKILL.md only
 ├── opencode-db-query/      scripts/query.py
 ├── remove-ai-slops/        scripts/typescript/ and references/
-└── resumable-work/         references/
+├── resumable-work/         references/
+└── ultrawork/              SKILL.md and LICENSE only
 ```
 
-Each of the eight directories holds a `SKILL.md` and its own `LICENSE`.
+Each of the nine directories holds a `SKILL.md` and its own `LICENSE`.
 
 ## WHERE TO LOOK
 
@@ -41,7 +42,7 @@ Each of the eight directories holds a `SKILL.md` and its own `LICENSE`.
 - `check.mjs` asserts two frontmatter fields per skill: `name` equals the directory name, and `description` is non-empty.
 - Every file under `skills/<name>/` ships, so `check.mjs` scans each one for `/home/<user>` paths, bearer tokens, API keys and private keys.
 - `ast-grep` is a vendored copy kept in sync. Read its `SOURCE` before you edit, and keep the pin current.
-- The other seven skills are forks of `oh-my-openagent` 5.1.75 or original work. `README.md` records which, and lists every upstream tool name the rewrite replaced.
+- The other eight skills are forks of `oh-my-openagent` 5.1.75 or original work. `README.md` records which, and lists every upstream tool name the rewrite replaced.
 - Installed copies live in `~/.agents/skills/<name>/`. A local edit reaches your machine only after a push and `npx skills update`.
 
 ## ANTI-PATTERNS

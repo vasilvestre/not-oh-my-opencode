@@ -26,7 +26,7 @@ A local A/B benchmark that measures each OpenCode plugin and skill in this repos
 - A deterministic task check decides pass or fail. No model judges another model.
 - The `base` arm loads no plugins and no skills.
 - The `only-<component>` arm loads the target plugin with every other registry plugin disabled, or only `skills/<component>` for a skill.
-- The `harness` arm loads all 13 plugins and all 8 skills.
+- The `harness` arm loads all 13 plugins and all 9 skills.
 - A `plugin` or `skill` task runs `base`, `only-<component>` and `harness`. A `generic` task runs `base` and `harness`.
 - Each cell gets its own empty `HOME` and its own `XDG_CONFIG_HOME` replica.
 - `XDG_DATA_HOME`, `XDG_CACHE_HOME` and `XDG_STATE_HOME` stay real, so auth and `opencode.db` keep working.

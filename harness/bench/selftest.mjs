@@ -190,12 +190,12 @@ const run = async () => {
   ok('plugin registry names match harness/index.js');
 
   const skills = discoverSkills();
-  assert.equal(skills.length, 8, 'eight skills');
+  assert.equal(skills.length, 9, 'nine skills');
   assert.ok(!skills.includes('README'), 'README.md is not a skill');
-  for (const name of ['ast-grep', 'coding-agent-sessions', 'debugging', 'git-master', 'init-deep', 'opencode-db-query', 'remove-ai-slops', 'resumable-work']) {
+  for (const name of ['ast-grep', 'coding-agent-sessions', 'debugging', 'git-master', 'init-deep', 'opencode-db-query', 'remove-ai-slops', 'resumable-work', 'ultrawork']) {
     assert.ok(skills.includes(name), `skill ${name}`);
   }
-  ok('skill discovery finds the 8 skill directories and skips README.md');
+  ok('skill discovery finds the 9 skill directories and skips README.md');
 
   const tasks = await loadTasks();
   const loadedPlainStyle = tasks.find((task) => task.name === 'plain-style');

@@ -5,7 +5,7 @@ The local suites in `../suite/` use tasks written for this harness, and plain Op
 | Arm | What runs |
 | --- | --- |
 | `bare` | OpenCode alone: no plugin, no skill, no mount |
-| `harness` | Every harness plugin and the 8 skills, AWF disabled |
+| `harness` | Every harness plugin and the 9 skills, AWF disabled |
 | `harness-awf` | The full harness, and the task routed through the `bench-task` workflow |
 | `harness-no-plain-style` | The `harness` arm without plain-style, its largest fixed prompt cost |
 | `harness-no-hint` | The `harness` arm without shell-guard's system prompt hint |

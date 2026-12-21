@@ -4,7 +4,7 @@ A harness on a harness, built for OpenCode v2, that works.
 
 This project is not built by the OpenCode team and is not affiliated with it in any way.
 
-[![skills.sh](https://img.shields.io/badge/skills.sh-8_skills-blue)](https://skills.sh/vasilvestre/not-oh-my-opencode)
+[![skills.sh](https://img.shields.io/badge/skills.sh-9_skills-blue)](https://skills.sh/vasilvestre/not-oh-my-opencode)
 
 Each plugin lives in its own repository, linked here as a Git submodule under `plugins/`. Every one publishes alone on npm. `install.mjs` links the submodules into your OpenCode config directory, so you can run the latest code without waiting for a release.
 
@@ -49,9 +49,9 @@ These are files, not packages. OpenCode reads them from your config directory, s
 
 ```
 agents/        12 agents (orchestrator, explore, librarian, reviewer, ...)
-commands/      6 slash commands
+commands/      7 slash commands
 instructions/  5 instruction files (workspace hygiene, tool routing, Atlassian, git, measuring)
-skills/        8 skills, each a directory with a SKILL.md
+skills/        9 skills, each a directory with a SKILL.md
 ```
 
 Most skills are forks of the ones in `oh-my-openagent`, rewritten for OpenCode

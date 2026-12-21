@@ -1,6 +1,6 @@
 # commands
 
-Six OpenCode slash commands. Each file is Markdown: YAML frontmatter, then the
+Seven OpenCode slash commands. Each file is Markdown: YAML frontmatter, then the
 prompt the command sends.
 
 Ponytail is not here. It ships as its own plugin, `@dietrichgebert/ponytail`.
@@ -25,6 +25,7 @@ A command then runs under its file name: `review.md` becomes `/review`.
 | `spec-tasks.md` | `/spec-tasks` | Turns a spec into TDD tasks |
 | `maintain-readme.md` | `/maintain-readme` | Creates or updates `README.md` |
 | `dream.md` | `/dream` | Shows the dream job state |
+| `ultrawork.md` | `/ultrawork` | Runs the request in ultrawork mode through subagents |
 
 ## Frontmatter
 

@@ -28,7 +28,7 @@ A task declares a `kind` and, for a component task, a `component`.
 | `base` | none | none | all disabled or stubbed |
 | `only-<component>` for a plugin | local harness with every registry plugin disabled except `<component>` | none | all disabled or stubbed, plus the task `mcp` servers |
 | `only-<component>` for a skill | none | only `skills/<component>` | all disabled or stubbed, plus the task `mcp` servers |
-| `harness` | local harness with all 13 plugins | all 8 skills | all disabled or stubbed, plus the task `mcp` servers |
+| `harness` | local harness with all 13 plugins | all 9 skills | all disabled or stubbed, plus the task `mcp` servers |
 
 A task with `kind: plugin` or `kind: skill` runs `base`, `only-<component>` and `harness`. A task with `kind: generic` runs `base` and `harness`.
 
@@ -102,7 +102,7 @@ Task `mcp` servers override the ambient stubs, so a task can enable one server f
 
 ## Current tasks
 
-`node harness/bench/run.mjs --list` prints every task and its arms. The set covers 12 of the 13 plugins and all 8 skills:
+`node harness/bench/run.mjs --list` prints every task and its arms. The set covers 12 of the 13 plugins and 8 of the 9 skills; `ultrawork` has no task yet:
 
 | Component | Kind | Task(s) | Main check |
 | --- | --- | --- | --- |
