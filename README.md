@@ -42,11 +42,14 @@ Each is an npm package you add to `plugins` in `opencode.jsonc`.
 | [`@vasilvestre/opencode-shell-guard`](https://github.com/vasilvestre/opencode-shell-guard) | Rewrites `grep` to `rg`, refuses `sed -i` and a plain shell read, moves `cd` to the cwd, stops a command repeated four times | published |
 | [`@vasilvestre/opencode-mcp-lazy`](https://github.com/vasilvestre/opencode-mcp-lazy) | Keeps heavy MCP servers disconnected until the model asks for one | published |
 | [`@vasilvestre/opencode-awf`](https://github.com/vasilvestre/opencode-awf) | Runs installed AWF workflows in a dedicated worker subagent, generates skills from them and records uncaught work as proposals | published |
-| [`@vasilvestre/opencode-agents`](https://github.com/vasilvestre/opencode-agents) | OpenCode v2 plugin that registers a set of Markdown agents and slash commands without the harness | source only |
+| [`@vasilvestre/opencode-agents`](https://github.com/vasilvestre/opencode-agents) | OpenCode v2 plugin that registers a set of Markdown agents and slash commands without the harness | published |
 
 ### Agents, commands, instructions, skills
 
-These are files, not packages. OpenCode reads them from your config directory, so copy the ones you want.
+Agents and commands ship as Markdown files you can copy, and also as one npm
+plugin, [`@vasilvestre/opencode-agents`](https://github.com/vasilvestre/opencode-agents),
+that registers the same files without copying them. Instructions and skills
+are files only.
 
 ```
 agents/        12 agents (orchestrator, explore, librarian, reviewer, ...)
@@ -205,9 +208,7 @@ so your own edits survive an update. Pass `--force` to overwrite it. The script
 refuses to combine `--files` with `--interactive`.
 
 The standalone plugin `vasilvestre/opencode-agents` registers the same agents
-and commands from one package. Its npm publication is pending trusted-publisher
-setup; until then, link the submodule with `--interactive` or use the file
-copies above. Once published, install it with:
+and commands from one package. Install it with:
 
 ```bash
 opencode plugin add @vasilvestre/opencode-agents

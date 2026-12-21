@@ -15,6 +15,15 @@ Copy the ones you want into your OpenCode config directory:
 cp agents/[!R]*.md ~/.config/opencode/agents/
 ```
 
+Or register all of them through the npm plugin:
+
+```bash
+opencode plugin add @vasilvestre/opencode-agents
+```
+
+Do not combine the plugin with copied files; OpenCode then sees two sources for
+one agent. The plugin also registers the slash commands from `commands/`.
+
 Then pick the one a new session starts with, in `opencode.jsonc`:
 
 ```jsonc

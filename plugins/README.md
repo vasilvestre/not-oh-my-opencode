@@ -43,7 +43,7 @@ edits that file for you.
 | `opencode-awf` | `@vasilvestre/opencode-awf` | 0.2.2 | Runs installed AWF workflows in a dedicated worker subagent, generates skills from them and records uncaught work as proposals |
 | `opencode-agents` | `@vasilvestre/opencode-agents` | 0.1.0 | OpenCode v2 plugin that registers a set of Markdown agents and slash commands without the harness |
 
-The default installer excludes `opencode-background-resumer` and `opencode-agents`. OpenCode v2.4+ delivers background results natively; choose `opencode-background-resumer` with `--interactive` only on older versions. `opencode-agents` registers the root agents and commands as one standalone plugin; choose it with `--interactive` instead of copying files. Its npm publication is pending trusted-publisher setup.
+The default installer excludes `opencode-background-resumer` and `opencode-agents`. OpenCode v2.4+ delivers background results natively; choose `opencode-background-resumer` with `--interactive` only on older versions. `opencode-agents` is published on npm and registers the root agents and commands as one standalone plugin; choose it with `--interactive` instead of copying files.
 
 Each submodule has its own `README.md` and `AGENTS.md`. Read those before
 changing a plugin.

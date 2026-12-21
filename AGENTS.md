@@ -5,7 +5,7 @@
 
 ## OVERVIEW
 
-A showcase of OpenCode v2 bricks: 12 agents, 7 commands, 5 instruction files, 9 skills, 14 plugin submodules, and the `@vasilvestre/opencode-harness` package that mounts 13 of the plugins as one. `harness/bench/` holds a local A/B benchmark for the bricks. It holds what cannot ship as npm packages, links what can, and points at them.
+A showcase of OpenCode v2 bricks: 12 agents, 7 commands, 5 instruction files, 9 skills, 15 plugin submodules, and the `@vasilvestre/opencode-harness` package that mounts 13 of the plugins as one. `harness/bench/` holds a local A/B benchmark for the bricks. It holds what cannot ship as npm packages, links what can, and points at them.
 
 ## STRUCTURE
 
