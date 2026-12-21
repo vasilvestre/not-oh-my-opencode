@@ -50,7 +50,7 @@ These are files, not packages. OpenCode reads them from your config directory, s
 ```
 agents/        12 agents (orchestrator, explore, librarian, reviewer, ...)
 commands/      6 slash commands
-instructions/  7 instruction files (secrets, remote SSH, workspace hygiene, tool routing, Atlassian, git, measuring)
+instructions/  5 instruction files (workspace hygiene, tool routing, Atlassian, git, measuring)
 skills/        8 skills, each a directory with a SKILL.md
 ```
 
@@ -209,8 +209,6 @@ Then reference the instruction files in `opencode.jsonc`:
 ```jsonc
 {
   "instructions": [
-    "./instructions/secrets-and-verification.md",
-    "./instructions/remote-ssh.md",
     "./instructions/workspace-hygiene.md",
     "./instructions/tool-routing.md",
     "./instructions/measuring.md"

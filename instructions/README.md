@@ -1,6 +1,6 @@
 # instructions
 
-Six rule files. OpenCode loads them into every session and keeps them in the
+Five rule files. OpenCode loads them into every session and keeps them in the
 system prompt, unlike a command, which runs once.
 
 ## Install
@@ -14,8 +14,6 @@ cp instructions/[!R]*.md ~/.config/opencode/instructions/
 ```jsonc
 {
   "instructions": [
-    "./instructions/secrets-and-verification.md",
-    "./instructions/remote-ssh.md",
     "./instructions/workspace-hygiene.md",
     "./instructions/tool-routing.md",
     "./instructions/measuring.md"
@@ -29,8 +27,6 @@ A file that is copied but not listed does nothing.
 
 | File | Rule it enforces |
 | --- | --- |
-| `secrets-and-verification.md` | Never print a secret, never publish, ask before adding a dependency |
-| `remote-ssh.md` | Quote once: send a heredoc over stdin, or base64 a one-liner |
 | `workspace-hygiene.md` | Scratch files go to `.omo/`, never to the project root |
 | `git-workflow.md` | Conventional Commits, semantic versioning, branch names |
 | `atlassian-mcp.md` | Read Jira and Confluence freely, write only after approval |
@@ -39,8 +35,9 @@ A file that is copied but not listed does nothing.
 
 ## Which ones to load
 
-`install.mjs` prints the first five. `git-workflow.md` and `atlassian-mcp.md`
-apply only to some projects, so load them yourself:
+`install.mjs` prints `workspace-hygiene.md`, `tool-routing.md` and
+`measuring.md`. `git-workflow.md` and `atlassian-mcp.md` apply only to some
+projects, so load them yourself:
 
 - `git-workflow.md` when the project publishes versions.
 - `atlassian-mcp.md` only when an Atlassian MCP server is configured.

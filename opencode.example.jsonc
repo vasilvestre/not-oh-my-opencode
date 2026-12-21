@@ -5,8 +5,6 @@
     { "action": "mcp.use", "resource": "*", "effect": "allow" }
   ],
   "instructions": [
-    "./instructions/secrets-and-verification.md",
-    "./instructions/remote-ssh.md",
     "./instructions/workspace-hygiene.md",
     "./instructions/tool-routing.md",
     "./instructions/git-workflow.md"

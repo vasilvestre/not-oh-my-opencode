@@ -204,8 +204,6 @@ Add these lines to ${path.join(config, 'opencode.jsonc')}:
 ${pluginLines}
   ],
   "instructions": [
-    "${path.join(ROOT, 'instructions/secrets-and-verification.md')}",
-    "${path.join(ROOT, 'instructions/remote-ssh.md')}",
     "${path.join(ROOT, 'instructions/workspace-hygiene.md')}",
     "${path.join(ROOT, 'instructions/tool-routing.md')}",
     "${path.join(ROOT, 'instructions/measuring.md')}"

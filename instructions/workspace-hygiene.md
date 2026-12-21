@@ -38,9 +38,8 @@ summaries, dumps and temporary scripts, and it stays out of version control.
   project puts them.
 - It is not durable. Treat it as scratch: a fresh clone will not have it, and
   the user may delete it at any time.
-- It is not a place for secrets. The rules in
-  `secrets-and-verification.md` apply to `.omo/` too, because a scratch file
-  is still a file on disk.
+- It is not a place for secrets. A scratch file is still a file on disk, so
+  never copy a credential into it.
 
 ## Example
 
