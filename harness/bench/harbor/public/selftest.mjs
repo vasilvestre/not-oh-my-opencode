@@ -153,6 +153,13 @@ assert.equal(json.summary.bare.scored, 6)
 assert.equal(json.summary.bare.outcomes.provider, 1)
 assert.equal(json.summary.bare.outcomes.infra, 1)
 assert.equal(json.summary['harness-awf'].passes, 6)
+// Prices in=1, cache=0.1, out=2 $/Mtok. bare trial: 1000 raw + 100 out = 0.0012 $.
+// harness-awf trial: 2000 raw + 1500 cache + 200 out = 0.00255 $; the timeout
+// trials keep 100 output: 0.00235 $. Cache reads make the dollar ratio lower
+// than the token ratio.
+const awfCost = (0.00255 + (0.00255 * 2 + 0.00235) / 3 + (0.00255 * 2 + 0.00235) / 3) / 3
+assert.ok(Math.abs(json.paired['harness-awf'].costPerPass.point - awfCost / (7 / 9) / (0.0012 / 0.5)) < 1e-9, `cost per solve ${json.paired['harness-awf'].costPerPass.point}`)
+assert.ok(json.paired['harness-awf'].costPerPass.point < json.paired['harness-awf'].tokensPerPass.point)
 assert.equal(json.summary['harness-awf'].scored, 8)
 assert.equal(json.summary['harness-awf'].outcomes.timeoutAll, 2)
 assert.equal(json.summary['harness-awf'].outcomes.timeoutPassed, 1)

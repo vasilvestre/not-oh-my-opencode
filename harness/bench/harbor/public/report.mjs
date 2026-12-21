@@ -22,6 +22,7 @@ import {
   passDelta,
   quantile,
   tokenRatio,
+  perPassRatio,
   tokensPerPassRatio,
   wilson,
 } from './lib.mjs'
@@ -142,6 +143,7 @@ for (const arm of arms) {
     inputRatio: pairedBootstrap(baseTasks, armTasks, tokenRatio('input'), { seed: 12 }),
     outputRatio: pairedBootstrap(baseTasks, armTasks, tokenRatio('output'), { seed: 13 }),
     tokensPerPass: pairedBootstrap(baseTasks, armTasks, tokensPerPassRatio, { seed: 14 }),
+    costPerPass: price ? pairedBootstrap(baseTasks, armTasks, perPassRatio(cost), { seed: 15 }) : null,
   }
 }
 
@@ -191,16 +193,16 @@ if (args.includes('--json')) {
     lines.push('## Verdict')
     lines.push('')
     lines.push(
-      `Each arm against \`${baseline}\`, task by task. **Not worse** means the pass rate's 95% interval stays above −${(margin * 100).toFixed(0)} points (\`--margin\`). **Tokens per solve** is input plus output per solved task: below 1× the arm solves tasks for fewer tokens.`,
+      `Each arm against \`${baseline}\`, task by task. **Not worse** means the pass rate's 95% interval stays above −${(margin * 100).toFixed(0)} points (\`--margin\`). **Tokens per solve** is input plus output per solved task, and **cost per solve** the same in dollars with \`--price\`: below 1× the arm solves tasks for less. Cache reads are cheap, so the two can differ.`,
     )
     lines.push('')
-    lines.push('| Arm | Tasks | Pass rate change (95% CI) | Score verdict | Tokens per solve (95% CI) |')
-    lines.push('| --- | ---: | ---: | --- | ---: |')
+    lines.push(`| Arm | Tasks | Pass rate change (95% CI) | Score verdict | Tokens per solve (95% CI) |${price ? ' Cost per solve (95% CI) |' : ''}`)
+    lines.push(`| --- | ---: | ---: | --- | ---: |${price ? ' ---: |' : ''}`)
     for (const [arm, p] of Object.entries(paired)) {
       const d = p.passDelta
       const t = p.tokensPerPass
       lines.push(
-        `| ${arm} | ${d?.tasks ?? 0} | ${d ? `${signed(d.point)} (${signed(d.low)} – ${signed(d.high)})` : '–'} | **${nonInferiority(d, margin)}** | ${t ? `${fmt(t.point, 2)}× (${fmt(t.low, 2)}–${fmt(t.high, 2)})` : '–'} |`,
+        `| ${arm} | ${d?.tasks ?? 0} | ${d ? `${signed(d.point)} (${signed(d.low)} – ${signed(d.high)})` : '–'} | **${nonInferiority(d, margin)}** | ${t ? `${fmt(t.point, 2)}× (${fmt(t.low, 2)}–${fmt(t.high, 2)})` : '–'} |${price ? ` ${p.costPerPass ? `${fmt(p.costPerPass.point, 2)}× (${fmt(p.costPerPass.low, 2)}–${fmt(p.costPerPass.high, 2)})` : '–'} |` : ''}`,
       )
     }
     lines.push('')
