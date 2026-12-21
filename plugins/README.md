@@ -35,7 +35,7 @@ edits that file for you.
 | `opencode-todo-enforcer` | `@vasilvestre/opencode-todo-enforcer` | 1.1.1 | Resumes an idle session while its todos are open |
 | `opencode-background-resumer` | `@vasilvestre/opencode-background-resumer` | 0.1.3 | Legacy background-subagent resumer, deprecated on OpenCode v2.4+ |
 | `opencode-provider-tuning` | `@vasilvestre/opencode-provider-tuning` | 0.1.3 | Retry backoff, auxiliary token cap, local titles |
-| `opencode-agent-presets` | `@vasilvestre/opencode-agent-presets` | 0.1.2 | Per-agent model presets from one JSON file, switched with `/preset` |
+| `opencode-agent-presets` | `@vasilvestre/opencode-agent-presets` | 0.1.3 | Per-agent model presets from one JSON file, switched with `/preset` |
 | `opencode-lsp-suggest` | `@vasilvestre/opencode-lsp-suggest` | 0.2.1 | Suggests installing a missing language server, quiet when OpenCode runs one |
 | `opencode-lsp` | `@vasilvestre/opencode-lsp` | 0.4.0 | PHP, Python, Rust, Go and TypeScript diagnostics, plus PHP definition, references, hover and Twig, from real language servers |
 | `opencode-shell-guard` | `@vasilvestre/opencode-shell-guard` | 1.4.0 | Rewrites `grep` to `rg`, refuses `sed -i` and a plain shell read, moves `cd` to the cwd, stops a repeated command |

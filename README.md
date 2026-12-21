@@ -255,7 +255,7 @@ Then reference the instruction files in `opencode.jsonc`:
 ```
 
 `workspace-hygiene.md` keeps scratch files out of the project root. Notes,
-summaries and memory files go to `.omo/`, which stays out of version control.
+summaries and memory files go to `.agents/scratch/`, which stays out of version control.
 
 ## Models
 
