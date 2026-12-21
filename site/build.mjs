@@ -951,13 +951,14 @@ const html = `<!doctype html>
       <span class="section-icon tone-indigo">${icon('terminal')}</span>
       <div>
         <h2>Quick start</h2>
-        <p>Four ways in, each one a single command.</p>
+        <p>Five ways in, each one a single command.</p>
       </div>
     </div>
     <div class="install-grid">
       <div class="install-panel">
         <div class="tabs" role="tablist" aria-label="Install methods">
           <button type="button" class="tab" role="tab" id="tab-plugin" aria-controls="panel-plugin" aria-selected="true" tabindex="0">One plugin</button>
+          <button type="button" class="tab" role="tab" id="tab-agents" aria-controls="panel-agents" aria-selected="false" tabindex="-1">Agents &amp; commands</button>
           <button type="button" class="tab" role="tab" id="tab-harness" aria-controls="panel-harness" aria-selected="false" tabindex="-1">All plugins</button>
           <button type="button" class="tab" role="tab" id="tab-skills" aria-controls="panel-skills" aria-selected="false" tabindex="-1">Skills</button>
           <button type="button" class="tab" role="tab" id="tab-files" aria-controls="panel-files" aria-selected="false" tabindex="-1">Plain files</button>
@@ -969,6 +970,13 @@ const html = `<!doctype html>
               ${copyBtn('Copy', { target: '#cmd-plugin', aria: 'Copy one plugin install command' })}
             </div>
             <p class="hint">Run it once per package, or list the package names in the <code>plugins</code> array of <code>opencode.jsonc</code>. Every plugin on this page installs the same way.</p>
+          </div>
+          <div class="tab-panel" role="tabpanel" id="panel-agents" aria-labelledby="tab-agents" hidden>
+            <div class="command-block">
+              <pre id="cmd-agents"><code>opencode plugin add @vasilvestre/opencode-agents</code></pre>
+              ${copyBtn('Copy', { target: '#cmd-agents', aria: 'Copy agents and commands install command' })}
+            </div>
+            <p class="hint">Registers the ${agents.length} agents and ${commands.length} commands from one package, without copying files. Do not mix it with copied Markdown files.</p>
           </div>
           <div class="tab-panel" role="tabpanel" id="panel-harness" aria-labelledby="tab-harness" hidden>
             <div class="command-block">
@@ -989,7 +997,7 @@ const html = `<!doctype html>
               <pre id="cmd-files"><code>git clone https://github.com/vasilvestre/not-oh-my-opencode.git</code></pre>
               ${copyBtn('Copy', { target: '#cmd-files', aria: 'Copy clone command' })}
             </div>
-            <p class="hint">Agents, commands, instructions and skills are Markdown files, not packages. Copy the ones you want. <code>node install.mjs --dry-run</code> shows what it would link into your OpenCode config; it never edits <code>opencode.jsonc</code>.</p>
+            <p class="hint">Instructions and skills are Markdown files, not packages. Agents and commands are Markdown too, and also install as the <code>@vasilvestre/opencode-agents</code> plugin above. <code>node install.mjs --dry-run</code> shows what it would link into your OpenCode config; it never edits <code>opencode.jsonc</code>.</p>
           </div>
         </div>
       </div>
@@ -998,7 +1006,7 @@ const html = `<!doctype html>
         <ul class="why-list">
           <li><span class="tick" aria-hidden="true">${icon('tick')}</span><p><strong>Small bricks.</strong> Every plugin is one readable npm package with its own repository and release.</p></li>
           <li><span class="tick" aria-hidden="true">${icon('tick')}</span><p><strong>No surprises.</strong> No binary, no telemetry, and an install script that never edits your config.</p></li>
-          <li><span class="tick" aria-hidden="true">${icon('tick')}</span><p><strong>Plain files.</strong> Agents, commands, instructions and skills are Markdown you can copy, read and edit.</p></li>
+          <li><span class="tick" aria-hidden="true">${icon('tick')}</span><p><strong>Plain files.</strong> Agents, commands, instructions and skills stay Markdown you can copy, read and edit. Agents and commands also install as one plugin.</p></li>
         </ul>
       </aside>
     </div>

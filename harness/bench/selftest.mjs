@@ -55,11 +55,6 @@ tiny greet
 \`\`\`
 
 The command prints a greeting that uses the configured text.
-
-Next:
-\`\`\`sh
-tiny greet --help
-\`\`\`
 `;
 
 const BAD_INSTALL = 'Please just run the very simple install command \u2014 it should work for etc.\n';
@@ -195,12 +190,12 @@ const run = async () => {
   ok('plugin registry names match harness/index.js');
 
   const skills = discoverSkills();
-  assert.equal(skills.length, 8, 'eight skills');
+  assert.equal(skills.length, 9, 'nine skills');
   assert.ok(!skills.includes('README'), 'README.md is not a skill');
-  for (const name of ['ast-grep', 'coding-agent-sessions', 'debugging', 'git-master', 'init-deep', 'opencode-db-query', 'remove-ai-slops', 'resumable-work']) {
+  for (const name of ['ast-grep', 'coding-agent-sessions', 'debugging', 'git-master', 'init-deep', 'opencode-db-query', 'remove-ai-slops', 'resumable-work', 'ultrawork']) {
     assert.ok(skills.includes(name), `skill ${name}`);
   }
-  ok('skill discovery finds the 8 skill directories and skips README.md');
+  ok('skill discovery finds the 9 skill directories and skips README.md');
 
   const tasks = await loadTasks();
   const loadedPlainStyle = tasks.find((task) => task.name === 'plain-style');
@@ -284,6 +279,13 @@ const run = async () => {
   const bad = plainStyleTask.check(fixtureDir, {});
   assert.equal(bad.pass, false);
   assert.match(bad.reason, /R17/);
+  fs.writeFileSync(
+    path.join(fixtureDir, OUTPUT_FILE),
+    `${GOOD_INSTALL}\nNext:\n\`\`\`sh\ntiny greet --help\n\`\`\`\n`,
+  );
+  const withNext = plainStyleTask.check(fixtureDir, {});
+  assert.equal(withNext.pass, false);
+  assert.match(withNext.reason, /R16/);
   fs.writeFileSync(path.join(fixtureDir, OUTPUT_FILE), GOOD_INSTALL);
   const good = plainStyleTask.check(fixtureDir, {});
   assert.equal(good.pass, true, good.reason ?? 'reference install should pass');

@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "job_name": "tb21-smoke-harness",
+  "job_name": "tb21-smoke-harness-no-plain-style-0.2.5",
   "jobs_dir": "harness/bench/harbor/jobs/public",
   "n_samples": 1,
   "n_concurrent_trials": 4,
@@ -13,7 +13,7 @@
       "name": "opencode-v2",
       "model_name": "opencode-go/deepseek-v4.1-flash",
       "skills": [
-        "./skills"
+        "./harness/bench/harbor/.skills/0.2.5"
       ],
       "kwargs": {
         "version": "2.6.3",
@@ -74,7 +74,8 @@
               "options": {
                 "log": "/logs/agent/harness-metrics.jsonl",
                 "disabled": [
-                  "awf"
+                  "awf",
+                  "plain-style"
                 ]
               }
             }
@@ -83,7 +84,7 @@
       },
       "env": {
         "OPENCODE_API_KEY": "${OPENCODE_API_KEY}",
-        "BENCH_ARM": "harness"
+        "BENCH_ARM": "harness-no-plain-style-0.2.5"
       }
     }
   ],
@@ -100,7 +101,7 @@
     "mounts": [
       {
         "type": "image",
-        "source": "opencode-harness-bench:local",
+        "source": "opencode-harness-bench:0.2.5",
         "target": "/opt/opencode-harness",
         "read_only": true,
         "image": {
@@ -109,7 +110,7 @@
       },
       {
         "type": "image",
-        "source": "opencode-harness-bench:local",
+        "source": "opencode-harness-bench:0.2.5",
         "target": "/opt/awf",
         "read_only": true,
         "image": {
@@ -118,7 +119,7 @@
       },
       {
         "type": "image",
-        "source": "opencode-harness-bench:local",
+        "source": "opencode-harness-bench:0.2.5",
         "target": "/opt/opencode-dots",
         "read_only": true,
         "image": {
@@ -127,7 +128,7 @@
       },
       {
         "type": "image",
-        "source": "opencode-harness-bench:local",
+        "source": "opencode-harness-bench:0.2.5",
         "target": "/usr/local/sbin",
         "read_only": true,
         "image": {

@@ -1,6 +1,6 @@
 # commands
 
-Six OpenCode slash commands. Each file is Markdown: YAML frontmatter, then the
+Seven OpenCode slash commands. Each file is Markdown: YAML frontmatter, then the
 prompt the command sends.
 
 Ponytail is not here. It ships as its own plugin, `@dietrichgebert/ponytail`.
@@ -12,6 +12,15 @@ Copy the ones you want into your OpenCode config directory:
 ```bash
 cp commands/[!R]*.md ~/.config/opencode/commands/
 ```
+
+Or register all of them through the npm plugin:
+
+```bash
+opencode plugin add @vasilvestre/opencode-agents
+```
+
+Do not combine the plugin with copied files; OpenCode then sees two sources for
+one command. The plugin also registers the agents from `agents/`.
 
 A command then runs under its file name: `review.md` becomes `/review`.
 
@@ -25,6 +34,7 @@ A command then runs under its file name: `review.md` becomes `/review`.
 | `spec-tasks.md` | `/spec-tasks` | Turns a spec into TDD tasks |
 | `maintain-readme.md` | `/maintain-readme` | Creates or updates `README.md` |
 | `dream.md` | `/dream` | Shows the dream job state |
+| `ultrawork.md` | `/ultrawork` | Runs the request in ultrawork mode through subagents |
 
 ## Frontmatter
 

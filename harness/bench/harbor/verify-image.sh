@@ -23,12 +23,15 @@ printf 'gh: %s\n' "$(gh --version | head -n 1)"
 
 packs="$(awf workflow list --format json)"
 printf '%s\n' "$packs" | jq -e 'any(.[]; .name == "vasilvestre")' >/dev/null
-printf '%s\n' "$packs" | jq -e 'any(.[]; .name == "vasilvestre" and (.workflows | length) == 15)' >/dev/null
+# The pack grows: compare awf's listing with the workflow files the pack holds.
+pack_workflows="$(find /opt/awf/workflow-packs/vasilvestre/workflows -type f \( -name '*.yaml' -o -name '*.yml' \) | wc -l | tr -d ' ')"
+test "$pack_workflows" -gt 0
+printf '%s\n' "$packs" | jq -e --argjson n "$pack_workflows" 'any(.[]; .name == "vasilvestre" and (.workflows | length) == $n)' >/dev/null
 printf '%s\n' "$packs" | jq -e 'any(.[]; .name == "(global)" and (.workflows | index("ask-pr")) != null and (.workflows | index("squash-pr")) != null)' >/dev/null
 printf 'workflow packs: %s\n' "$(printf '%s\n' "$packs" | jq -c 'map({name, workflows: (.workflows | length)})')"
 
 skill_count="$(find /opt/opencode/skills -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')"
-test "$skill_count" -eq 8
+test "$skill_count" -gt 0
 for skill in /opt/opencode/skills/*/; do
   test -f "$skill/SKILL.md"
 done
@@ -42,8 +45,8 @@ import { pathToFileURL } from 'node:url';
 const base = '/opt/opencode-harness';
 const harness = await import(pathToFileURL(path.join(base, 'index.js')).href);
 const registry = Object.keys(harness.registry);
-if (registry.length !== 13) {
-  console.error(`registry has ${registry.length} keys, expected 13`);
+if (registry.length === 0) {
+  console.error('registry has no plugin');
   process.exit(1);
 }
 
@@ -51,10 +54,12 @@ const pkg = JSON.parse(fs.readFileSync(path.join(base, 'package.json'), 'utf8'))
 const deps = Object.keys(pkg.dependencies).filter(
   (name) => name.startsWith('@vasilvestre/opencode-') && name !== '@vasilvestre/opencode-plugin-kit',
 );
-if (deps.length !== 13) {
-  console.error(`harness package lists ${deps.length} plugin dependencies, expected 13`);
+// The plugin list grows: the registry and the package must list as many.
+if (deps.length !== registry.length) {
+  console.error(`harness package lists ${deps.length} plugin dependencies, registry has ${registry.length}`);
   process.exit(1);
 }
+fs.writeFileSync('/tmp/verify-image-plugins', String(registry.length));
 
 for (const name of deps) {
   const dir = path.join(base, 'node_modules', name);
@@ -93,7 +98,8 @@ JSON
 if (cd /app && XDG_CONFIG_HOME="$TMP/xdg" XDG_DATA_HOME="$TMP/data" XDG_STATE_HOME="$TMP/state" \
     "$OPENCODE_BIN" --standalone debug agents >"$TMP/agents.json" 2>"$TMP/agents.err"); then
   jq -e 'any(.[]; .id == "awf-worker")' "$TMP/agents.json" >/dev/null
-  jq -se 'any(.[]; .plugin == "opencode-harness" and .event == "setup" and .enabled == 13)' "$TMP/metrics.jsonl" >/dev/null
+  plugins="$(cat /tmp/verify-image-plugins)"
+  jq -se --argjson n "$plugins" 'any(.[]; .plugin == "opencode-harness" and .event == "setup" and .enabled == $n)' "$TMP/metrics.jsonl" >/dev/null
   jq -se 'any(.[]; .plugin == "opencode-awf" and .event == "setup" and .outcome == "ready" and (.workflows >= 1))' "$TMP/metrics.jsonl" >/dev/null
   printf 'debug agents: OK, plugins set up: %s\n' "$(jq -c -s 'map(select(.event == "setup"))' "$TMP/metrics.jsonl")"
 else

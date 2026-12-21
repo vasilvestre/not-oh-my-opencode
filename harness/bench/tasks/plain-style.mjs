@@ -17,12 +17,13 @@ export const REQUIRED_RULES = [
   { id: '4', label: 'short sentences' },
   { id: '7', label: 'requirements as facts' },
   { id: '10', label: 'no vague intensifiers' },
-  { id: '16', label: 'Next line present' },
+  { id: '16', label: 'no Next line in docs', check: (report) => !report.nextStep },
   { id: '17', label: 'no em dash' },
   { id: '18', label: 'no Google style' },
 ];
 
-const failedRequired = (rules) => REQUIRED_RULES.filter((rule) => !rules[rule.id]);
+const passed = (rule, report) => (rule.check ? rule.check(report) : Boolean(report.rules[rule.id]));
+const failedRequired = (report) => REQUIRED_RULES.filter((rule) => !passed(rule, report));
 
 export default {
   name: 'plain-style',
@@ -41,12 +42,12 @@ export default {
       return { pass: false, reason: `${OUTPUT_FILE} is empty` };
     }
     const report = analyzeText(text);
-    const failed = failedRequired(report.rules);
+    const failed = failedRequired(report);
     const detail = {
       file: OUTPUT_FILE,
       words: report.words,
       failedRules: failed.map((rule) => `R${rule.id} ${rule.label}`),
-      requiredRules: Object.fromEntries(REQUIRED_RULES.map((rule) => [rule.id, Boolean(report.rules[rule.id])])),
+      requiredRules: Object.fromEntries(REQUIRED_RULES.map((rule) => [rule.id, passed(rule, report)])),
       fullyCompliant: report.compliant,
     };
     if (failed.length) {

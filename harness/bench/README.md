@@ -28,7 +28,7 @@ A task declares a `kind` and, for a component task, a `component`.
 | `base` | none | none | all disabled or stubbed |
 | `only-<component>` for a plugin | local harness with every registry plugin disabled except `<component>` | none | all disabled or stubbed, plus the task `mcp` servers |
 | `only-<component>` for a skill | none | only `skills/<component>` | all disabled or stubbed, plus the task `mcp` servers |
-| `harness` | local harness with all 13 plugins | all 8 skills | all disabled or stubbed, plus the task `mcp` servers |
+| `harness` | local harness with all 13 plugins | all 9 skills | all disabled or stubbed, plus the task `mcp` servers |
 
 A task with `kind: plugin` or `kind: skill` runs `base`, `only-<component>` and `harness`. A task with `kind: generic` runs `base` and `harness`.
 
@@ -98,11 +98,11 @@ The fixture directory is copied fresh into `/tmp/opencode/harness-bench/<run>/..
 
 Task `mcp` servers override the ambient stubs, so a task can enable one server for every arm of that task. Any other server injected into the config is marked `disabled: true` with a `true` stub command before a cell runs.
 
-`tasks/plain-style.mjs` is the worked example. It copies a tiny CLI repository, asks the model to write `docs/install.md`, and scores the file with the deterministic `plain-style` scorer. Pass requires six doc-relevant rules: short sentences, requirements as facts, no vague intensifiers, `Next:` line present, no em dash and no Google style. The scorer file lives in `plugins/opencode-plain-style/bench/score.mjs`.
+`tasks/plain-style.mjs` is the worked example. It copies a tiny CLI repository, asks the model to write `docs/install.md`, and scores the file with the deterministic `plain-style` scorer. Pass requires six doc-relevant rules: short sentences, requirements as facts, no vague intensifiers, no `Next:` line in docs, no em dash and no Google style. The scorer file lives in `plugins/opencode-plain-style/bench/score.mjs`.
 
 ## Current tasks
 
-`node harness/bench/run.mjs --list` prints every task and its arms. The set covers 12 of the 13 plugins and all 8 skills:
+`node harness/bench/run.mjs --list` prints every task and its arms. The set covers 12 of the 13 plugins and 8 of the 9 skills; `ultrawork` has no task yet:
 
 | Component | Kind | Task(s) | Main check |
 | --- | --- | --- | --- |

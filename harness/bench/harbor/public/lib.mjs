@@ -326,6 +326,34 @@ export const tokenRatio = (key) => (pairs) => {
   return a ? b / a : null
 }
 
+// Ratio of tokens per solved task, B / A: each arm's mean tokens per trial
+// over its mean pass rate, every task weighing the same. Below 1, B solves
+// tasks for fewer tokens; a lower pass rate raises B's cost per solve.
+export const perPassRatio = (value) => (pairs) => {
+  const perPass = (side) => {
+    const spent = mean(pairs.map((p) => mean(p[side].map(value))))
+    const rate = mean(pairs.map((p) => mean(p[side].map((t) => (t.pass ? 1 : 0)))))
+    return rate && Number.isFinite(spent) ? spent / rate : null
+  }
+  const a = perPass(0)
+  const b = perPass(1)
+  return a && b ? b / a : null
+}
+export const tokensPerPassRatio = perPassRatio((t) => t.tokens.input + t.tokens.output)
+// The same ratio in dollars. Cache reads cost a fraction of fresh input, and
+// most of the harness's extra prompt is read from the cache, so the dollar
+// ratio can sit near 1x while the token ratio does not.
+
+// Non-inferiority on the pass rate: the arm is no worse than the baseline when
+// the lower bound of the paired 95% interval stays above -margin, and worse
+// when the whole interval sits below it. Anything else needs more trials.
+export function nonInferiority(delta, margin) {
+  if (!delta || !Number.isFinite(delta.low)) return 'no data'
+  if (delta.low > -margin) return 'not worse'
+  if (delta.high < -margin) return 'worse'
+  return 'inconclusive'
+}
+
 export function groupBy(items, key) {
   const map = new Map()
   for (const item of items) {

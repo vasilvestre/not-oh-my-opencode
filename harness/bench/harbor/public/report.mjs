@@ -16,11 +16,14 @@ import {
   findTrials,
   groupBy,
   mean,
+  nonInferiority,
   pairedBootstrap,
   parseTrial,
   passDelta,
   quantile,
   tokenRatio,
+  perPassRatio,
+  tokensPerPassRatio,
   wilson,
 } from './lib.mjs'
 
@@ -30,7 +33,10 @@ const flag = (name) => {
   const i = args.indexOf(name)
   return i >= 0 ? args[i + 1] : undefined
 }
-const roots = args.filter((a, i) => !a.startsWith('--') && !['--baseline', '--price'].includes(args[i - 1]))
+const roots = args.filter((a, i) => !a.startsWith('--') && !['--baseline', '--price', '--margin'].includes(args[i - 1]))
+// Non-inferiority margin in pass-rate points: how much worse than the
+// baseline still counts as the same.
+const margin = Number(flag('--margin') ?? 10) / 100
 if (roots.length === 0) {
   console.error('usage: report.mjs <run-dir>... [--baseline bare] [--price in=,cache=,out=] [--json] [--record]')
   process.exit(2)
@@ -136,6 +142,8 @@ for (const arm of arms) {
     passDelta: pairedBootstrap(baseTasks, armTasks, passDelta, { seed: 11 }),
     inputRatio: pairedBootstrap(baseTasks, armTasks, tokenRatio('input'), { seed: 12 }),
     outputRatio: pairedBootstrap(baseTasks, armTasks, tokenRatio('output'), { seed: 13 }),
+    tokensPerPass: pairedBootstrap(baseTasks, armTasks, tokensPerPassRatio, { seed: 14 }),
+    costPerPass: price ? pairedBootstrap(baseTasks, armTasks, perPassRatio(cost), { seed: 15 }) : null,
   }
 }
 
@@ -152,6 +160,10 @@ const record = {
   model: manifests.find(Boolean)?.model ?? null,
   opencodeVersion: manifests.find(Boolean)?.opencodeVersion ?? null,
   baseline,
+  margin,
+  // Which harness each versioned arm ran, from run.mjs: image ID, commit and
+  // content hash per version.
+  harness: Object.assign({}, ...manifests.map((m) => m?.harness ?? {})),
   price,
   summary,
   paired,
@@ -165,6 +177,10 @@ if (args.includes('--json')) {
   lines.push('')
   lines.push(`Model \`${record.model}\`, OpenCode ${record.opencodeVersion}, commit ${commit ?? '?'}. Rates count scored trials only: provider and infrastructure failures are listed apart.`)
   lines.push('')
+  for (const [version, h] of Object.entries(record.harness)) {
+    lines.push(`Harness ${version}: image \`${h.image}\` (${h.id}), commit ${h.commit ?? 'unlabelled'}, content ${h.content ?? 'unlabelled'}.`)
+  }
+  if (Object.keys(record.harness).length) lines.push('')
   lines.push('## Scoreboard')
   lines.push('')
   lines.push('Score: share of scored trials the hidden tests accept, on this subset only. It ranks the arms against each other; it is not comparable with the public leaderboard, which runs every task.')
@@ -180,6 +196,24 @@ if (args.includes('--json')) {
     )
   })
   lines.push('')
+  if (Object.keys(paired).length) {
+    lines.push('## Verdict')
+    lines.push('')
+    lines.push(
+      `Each arm against \`${baseline}\`, task by task. **Not worse** means the pass rate's 95% interval stays above −${(margin * 100).toFixed(0)} points (\`--margin\`). **Tokens per solve** is input plus output per solved task, and **cost per solve** the same in dollars with \`--price\`: below 1× the arm solves tasks for less. Cache reads are cheap, so the two can differ.`,
+    )
+    lines.push('')
+    lines.push(`| Arm | Tasks | Pass rate change (95% CI) | Score verdict | Tokens per solve (95% CI) |${price ? ' Cost per solve (95% CI) |' : ''}`)
+    lines.push(`| --- | ---: | ---: | --- | ---: |${price ? ' ---: |' : ''}`)
+    for (const [arm, p] of Object.entries(paired)) {
+      const d = p.passDelta
+      const t = p.tokensPerPass
+      lines.push(
+        `| ${arm} | ${d?.tasks ?? 0} | ${d ? `${signed(d.point)} (${signed(d.low)} – ${signed(d.high)})` : '–'} | **${nonInferiority(d, margin)}** | ${t ? `${fmt(t.point, 2)}× (${fmt(t.low, 2)}–${fmt(t.high, 2)})` : '–'} |${price ? ` ${p.costPerPass ? `${fmt(p.costPerPass.point, 2)}× (${fmt(p.costPerPass.low, 2)}–${fmt(p.costPerPass.high, 2)})` : '–'} |` : ''}`,
+      )
+    }
+    lines.push('')
+  }
   lines.push('## Quality and cost per arm')
   lines.push('')
   lines.push(`| Arm | Pass | Pass rate (95% CI) | Task-mean | Timeout (passed anyway) | Agent error | Provider | Infra | Input median (p25–p75) | Output median | Input per pass | Agent time median${price ? ' | Cost per pass' : ''} |`)
@@ -237,6 +271,44 @@ if (args.includes('--json')) {
     lines.push(`| Plugin / event / effect | ${activityArms.join(' | ')} |`)
     lines.push(`| --- | ${activityArms.map(() => '---:').join(' | ')} |`)
     for (const key of ranked.slice(0, 25)) lines.push(`| ${key} | ${activityArms.map((arm) => fmt(perTrial(arm, key), 2)).join(' | ')} |`)
+  }
+  // Which tasks carry an arm's cost difference: a ratio over the whole
+  // subset can come from one long exploration on one task.
+  const spend = (t) => (price ? cost(t) : t.tokens.input + t.tokens.output)
+  const unit = price ? 'cost' : 'tokens'
+  const showSpend = (x) => (price ? `$${fmt(x, 3)}` : k(x))
+  const drivers = []
+  for (const arm of arms) {
+    if (arm === baseline) continue
+    const armTasks = groupBy(byArm.get(arm).filter((t) => SCORED.has(t.outcome)), (t) => t.task)
+    for (const [task, list] of armTasks) {
+      const base = baseTasks.get(task)
+      if (!base?.length) continue
+      const a = mean(base.map(spend))
+      const b = mean(list.map(spend))
+      if (Number.isFinite(a) && Number.isFinite(b)) drivers.push({ arm, task, a, b, diff: b - a })
+    }
+  }
+  if (drivers.length) {
+    lines.push('')
+    lines.push(`## Where the ${unit} difference comes from`)
+    lines.push('')
+    lines.push(`Mean ${unit} per trial on each task, against \`${baseline}\`, largest differences first. One task far above the rest means the subset ratio rests on it.`)
+    for (const arm of arms.filter((a) => a !== baseline)) {
+      const rows = drivers.filter((d) => d.arm === arm).sort((x, y) => Math.abs(y.diff) - Math.abs(x.diff))
+      if (!rows.length) continue
+      const total = rows.reduce((t, d) => t + d.diff, 0)
+      lines.push('')
+      lines.push(`**${arm}**: total difference ${total >= 0 ? '+' : ''}${showSpend(total)} per pass through the subset.`)
+      lines.push('')
+      lines.push(`| Task | ${baseline} | ${arm} | Difference | Share of total |`)
+      lines.push('| --- | ---: | ---: | ---: | ---: |')
+      for (const d of rows.slice(0, 8)) {
+        lines.push(
+          `| ${d.task} | ${showSpend(d.a)} | ${showSpend(d.b)} | ${d.diff >= 0 ? '+' : ''}${showSpend(d.diff)} | ${total ? pct(d.diff / total) : '–'} |`,
+        )
+      }
+    }
   }
   lines.push('')
   lines.push('## Per task')

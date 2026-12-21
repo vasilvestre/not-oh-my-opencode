@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { findTrials, pairedBootstrap, parseTrial, passDelta, wilson } from './lib.mjs'
+import { findTrials, nonInferiority, pairedBootstrap, parseTrial, passDelta, tokensPerPassRatio, wilson } from './lib.mjs'
 
 const HERE = path.dirname(new URL(import.meta.url).pathname)
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'public-selftest-'))
@@ -83,6 +83,12 @@ trial('bare-s3', 'b__i', { arm: 'bare', task: 'b', reward: null, exception: 'Env
 trial('harness-awf-s3', 'c__t', { arm: 'harness-awf', task: 'c', reward: 1, exception: 'AgentTimeoutError', input: 2000, cache: 1500 })
 trial('harness-awf-s3', 'b__t', { arm: 'harness-awf', task: 'b', reward: 0, exception: 'AgentTimeoutError', input: 2000, cache: 1500 })
 
+// run.json records the harness image of each versioned arm.
+fs.writeFileSync(
+  path.join(root, 'run.json'),
+  JSON.stringify({ runId: 'r', suite: 'tb21', subset: 'main', model: 'm', harness: { '0.2.6': { image: 'opencode-harness-bench:0.2.6', id: 'abc123', commit: 'f0102b3', content: 'feed' } } }),
+)
+
 const trials = findTrials([root]).map(parseTrial)
 assert.equal(trials.length, 16, 'job directories are not trials')
 const outcome = (name) => trials.find((t) => t.dir.endsWith(name)).outcome
@@ -117,12 +123,50 @@ const delta = pairedBootstrap(byTask('bare'), byTask('harness-awf'), passDelta, 
 assert.ok(Math.abs(delta.point - (0.5 + 1 / 3) / 3) < 1e-9, `paired delta ${delta.point}`)
 assert.ok(delta.low <= delta.point && delta.point <= delta.high)
 
+// Tokens per solve: bare 1 100 tokens per trial at a 0.5 mean pass rate;
+// harness-awf 3 700 per trial (3 600 for the two timed-out trials, which keep
+// the default output), task means 3 700, 11 000/3 and 11 000/3, at 7/9.
+const perSolve = pairedBootstrap(byTask('bare'), byTask('harness-awf'), tokensPerPassRatio, { iterations: 200 })
+const awfTokens = (3700 + 11000 / 3 + 11000 / 3) / 3
+assert.ok(Math.abs(perSolve.point - awfTokens / (7 / 9) / 2200) < 1e-9, `tokens per solve ${perSolve.point}`)
+assert.equal(nonInferiority({ point: 0, low: -0.05, high: 0.05 }, 0.1), 'not worse')
+assert.equal(nonInferiority({ point: -0.3, low: -0.4, high: -0.2 }, 0.1), 'worse')
+assert.equal(nonInferiority({ point: -0.05, low: -0.2, high: 0.1 }, 0.1), 'inconclusive')
+assert.equal(nonInferiority(null, 0.1), 'no data')
+
+// calibrate.mjs on the bare trials, against a throwaway suites.json.
+const suites = path.join(root, 'suites.json')
+const writeSuites = () =>
+  fs.writeFileSync(suites, JSON.stringify({ suites: { s: { pool: ['a', 'b', 'c'], calibrationSamples: 2, samples: 5, frozen: [] } } }))
+const calibrate = (...extra) =>
+  execFileSync(process.execPath, [path.join(HERE, 'calibrate.mjs'), 's', root, ...extra], {
+    encoding: 'utf8',
+    env: { ...process.env, PUBLIC_SUITES: suites },
+  })
+writeSuites()
+calibrate('--write')
+assert.deepEqual(JSON.parse(fs.readFileSync(suites, 'utf8')).suites.s.frozen, ['a', 'b', 'c'], 'cost mode keeps every task')
+writeSuites()
+calibrate('--mode', 'headroom', '--write')
+assert.deepEqual(JSON.parse(fs.readFileSync(suites, 'utf8')).suites.s.frozen, ['a'], 'headroom mode keeps tasks passed sometimes')
+writeSuites()
+calibrate('--max-input', '500', '--write')
+assert.deepEqual(JSON.parse(fs.readFileSync(suites, 'utf8')).suites.s.frozen, [], 'the token cap drops costly tasks')
+
 const json = JSON.parse(execFileSync(process.execPath, [path.join(HERE, 'report.mjs'), root, '--json', '--price', 'in=1,cache=0.1,out=2'], { encoding: 'utf8' }))
 assert.equal(json.baseline, 'bare')
+assert.equal(json.harness['0.2.6'].commit, 'f0102b3')
 assert.equal(json.summary.bare.scored, 6)
 assert.equal(json.summary.bare.outcomes.provider, 1)
 assert.equal(json.summary.bare.outcomes.infra, 1)
 assert.equal(json.summary['harness-awf'].passes, 6)
+// Prices in=1, cache=0.1, out=2 $/Mtok. bare trial: 1000 raw + 100 out = 0.0012 $.
+// harness-awf trial: 2000 raw + 1500 cache + 200 out = 0.00255 $; the timeout
+// trials keep 100 output: 0.00235 $. Cache reads make the dollar ratio lower
+// than the token ratio.
+const awfCost = (0.00255 + (0.00255 * 2 + 0.00235) / 3 + (0.00255 * 2 + 0.00235) / 3) / 3
+assert.ok(Math.abs(json.paired['harness-awf'].costPerPass.point - awfCost / (7 / 9) / (0.0012 / 0.5)) < 1e-9, `cost per solve ${json.paired['harness-awf'].costPerPass.point}`)
+assert.ok(json.paired['harness-awf'].costPerPass.point < json.paired['harness-awf'].tokensPerPass.point)
 assert.equal(json.summary['harness-awf'].scored, 8)
 assert.equal(json.summary['harness-awf'].outcomes.timeoutAll, 2)
 assert.equal(json.summary['harness-awf'].outcomes.timeoutPassed, 1)
@@ -131,10 +175,15 @@ assert.ok(Math.abs(json.paired['harness-awf'].inputRatio.point - 3.5) < 1e-9)
 assert.equal(json.summary['harness-awf'].peakContext.max, 99999)
 assert.equal(json.summary['harness-awf'].firstRequest.median, 10)
 const md = execFileSync(process.execPath, [path.join(HERE, 'report.mjs'), root], { encoding: 'utf8' })
+assert.match(md, /Harness 0\.2\.6: image `opencode-harness-bench:0\.2\.6` \(abc123\), commit f0102b3, content feed\./)
 assert.match(md, /## Scoreboard/)
+assert.match(md, /## Verdict/)
+assert.match(md, /## Where the tokens difference comes from/)
+assert.match(md, /\| a \| 1\.1k \| 3\.7k \| \+2\.6k \|/)
+assert.match(md, /\| harness-awf \| 3 \| .* \| \*\*(not worse|inconclusive)\*\* \| 2\.15× /)
 assert.match(md, /## Fixed prompt cost/)
 assert.match(md, /\| shell-guard \/ shell \/ block \/ repeat \| 0\.75 \|/)
-assert.match(md, /\| 1 \| `null` \| harness-awf \| \*\*75%\*\*/)
+assert.match(md, /\| 1 \| `m` \| harness-awf \| \*\*75%\*\*/)
 assert.match(md, /## Paired against `bare`/)
 assert.match(md, /\| a \| 1\/2 \(\+1 dropped\)/)
 

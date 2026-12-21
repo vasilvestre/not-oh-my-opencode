@@ -5,12 +5,30 @@ The local suites in `../suite/` use tasks written for this harness, and plain Op
 | Arm | What runs |
 | --- | --- |
 | `bare` | OpenCode alone: no plugin, no skill, no mount |
-| `harness` | Every harness plugin and the 8 skills, AWF disabled |
-| `harness-awf` | The full harness, and the task routed through the `bench-task` workflow |
-| `harness-no-plain-style` | The `harness` arm without plain-style, its largest fixed prompt cost |
-| `harness-no-hint` | The `harness` arm without shell-guard's system prompt hint |
+| `harness-<version>` | Every harness plugin and skill of that version, AWF disabled |
+| `harness-awf-<version>` | The full harness, and the task routed through the `bench-task` workflow |
+| `harness-no-plain-style-<version>` | The `harness` arm without plain-style, its largest fixed prompt cost |
+| `harness-no-hint-<version>` | The `harness` arm without shell-guard's system prompt hint |
 
-`harness` against `bare` measures the plugins and skills. `harness-awf` against `harness` measures AWF alone. `harness-no-plain-style` against `harness` (`report.mjs --baseline harness`) prices plain-style, and `harness-no-hint` against `harness` shows whether shell-guard's hint prevents refused shell reads. `run.mjs --arms` picks the arms of a run, so this one stays optional on `main`. All three arms use the same model, the same pinned OpenCode version (Harbor installs it into the task container) and the same permissions. OpenCode's `websearch` and `webfetch` tools are denied in every arm: in a headless run their approval request cannot be answered and ends the run in an error, and a search could find published solutions. Shell access to the network stays as the task allows.
+`harness` against `bare` measures the plugins and skills. `harness-awf` against `harness` measures AWF alone. `harness-no-plain-style` against `harness` (`report.mjs --baseline harness`) prices plain-style, and `harness-no-hint` against `harness` shows whether shell-guard's hint prevents refused shell reads. `run.mjs --arms` picks the arms of a run. All arms use the same model, the same pinned OpenCode version (Harbor installs it into the task container) and the same permissions. OpenCode's `websearch` and `webfetch` tools are denied in every arm: in a headless run their approval request cannot be answered and ends the run in an error, and a search could find published solutions. Shell access to the network stays as the task allows.
+
+## Harness versions
+
+Every arm but `bare` runs one version of the harness, and its name ends with that version: `harness-0.2.6`, `harness-awf-0.2.6`. The version is the one in `harness/package.json` (`@vasilvestre/opencode-harness`). `suites.json` lists the versions to compare under `harnessVersions`, oldest first:
+
+- `main` runs `bare`, then `harness` and `harness-awf` for every listed version, so an older and a newer harness compare inside one run, task by task. `report.mjs --baseline harness-0.2.5` puts the newer version against the older.
+- `smoke` and `ablation` run the newest version.
+
+Each version is a bench image, `opencode-harness-bench:<version>`, plus a copy of its skills in `../.skills/<version>/` (Harbor injects skills from a host path, so the copy keeps each version on its own skills). `build.sh` labels the image with the harness version, the commit and a hash of everything it contains, tags it with the version and copies its skills. It refuses to reuse a version tag for a different content: bump the version in `harness/package.json` before benchmarking a change, or set `ALLOW_RETAG=1` to replace it on purpose.
+
+`run.mjs` checks that every version's image and skills copy exist, and records each image's ID, commit and content hash in `run.json`. A resumed run refuses to continue on a changed image. The report prints the versions it covers, and the leaderboard shows the harness commit of each versioned arm.
+
+To adopt an image built before version tags, tag it and copy its skills:
+
+```bash
+docker tag opencode-harness-bench:local opencode-harness-bench:0.2.5
+harness/bench/harbor/snapshot-skills.sh opencode-harness-bench:0.2.5 0.2.5
+```
 
 ## Two pools
 
@@ -20,7 +38,7 @@ The local suites in `../suite/` use tasks written for this harness, and plain Op
 
 Each public task brings its own image. The harness arms mount the harness from the bench image, read-only, with Docker image mounts:
 
-| From `opencode-harness-bench:local` | To |
+| From `opencode-harness-bench:<version>` | To |
 | --- | --- |
 | `/opt/opencode-harness` | `/opt/opencode-harness` |
 | `/opt/awf` | `/opt/awf` |
@@ -35,13 +53,25 @@ Each public task brings its own image. The harness arms mount the harness from t
 2. **Check** every task image, no model call: `./harness/bench/harbor/public/check-images.sh tb21`. Drop a failing task from the pool before going on.
 3. **Smoke** one task on every arm, to see the harness load and the workflow run: `node harness/bench/harbor/public/run.mjs tb21 smoke`. Read `agent/harness-metrics.jsonl` and `agent/awf-state/` in the trials.
 4. **Calibrate** on plain OpenCode, 3 samples per pool task: `node harness/bench/harbor/public/run.mjs tb21 calibrate`.
-5. **Freeze** the tasks plain OpenCode passes only sometimes: `node harness/bench/harbor/public/calibrate.mjs tb21 harness/bench/harbor/jobs/public/<run-id> --write`. A task it always passes or always fails cannot show a quality difference. Commit `suites.json` and `jobs/`. After that, leave the frozen list alone: a new list cannot be compared with earlier records.
-6. **Measure** the frozen subset, 5 samples per task and arm: `node harness/bench/harbor/public/run.mjs tb21 main`.
+5. **Freeze** the subset: `node harness/bench/harbor/public/calibrate.mjs tb21-hard harness/bench/harbor/jobs/public/<run-id> --write`. The default `cost` mode keeps every task except those whose median input exceeds `--max-input` (4M tokens), and prints the main run's token budget. `--mode headroom` keeps only the tasks plain OpenCode passes sometimes, the only ones that can show a pass-rate gain; it needs at least 8 of them. Commit `suites.json` and `jobs/`. After that, leave the frozen list alone: a new list cannot be compared with earlier records.
+6. **Measure** the frozen subset on `bare`, `harness` and `harness-awf`, `samples` per task and arm (3 on `tb21-hard`): `node harness/bench/harbor/public/run.mjs tb21-hard main`.
+6b. **Ablate** on the short frozen tasks listed under `ablation` in `suites.json`: `harness`, `harness-no-hint` and `harness-no-plain-style`, `ablationSamples` each: `node harness/bench/harbor/public/run.mjs tb21-hard ablation`, then `report.mjs … --baseline harness`. A fixed prompt difference shows with few trials on short tasks, so the ablation stays cheap.
 7. **Report**: `node harness/bench/harbor/public/report.mjs harness/bench/harbor/jobs/public/<run-id> --price in=<usd>,cache=<usd>,out=<usd> --record`. Commit `results/history.jsonl`, then `node harness/bench/harbor/public/leaderboard.mjs` shows every recorded run.
 
 Each sample runs every arm once, in a shuffled order, so a provider slowdown during the run spreads over the arms. A run stopped halfway resumes with the same `--run-id`: finished jobs are skipped and the order is kept. `--print` lists the Harbor commands without running them.
 
+## What the public suites can prove
+
+On both pools plain OpenCode with the default model passed about 88% of the tasks on the first sample, and a check of every trial found no download of a published solution. A harness cannot show a pass-rate gain where nearly everything already passes. Two claims stay measurable:
+
+- **The harness does not lower the pass rate.** The report's verdict is **not worse** when the paired 95% interval of the pass-rate change stays above −10 points (`--margin`).
+- **What the harness changes in tokens per solved task.** Paired task by task, this converges with far fewer trials than a pass rate.
+
+A pass-rate gain needs `--mode headroom` and a model that fails more often.
+
 ## Reading the report
+
+The **Verdict** section comes right after the scoreboard: for each arm against the baseline, the pass-rate change, the non-inferiority verdict and the tokens-per-solve ratio, each with its 95% interval.
 
 The report opens with a **scoreboard**: one row per arm, ranked by score. The score is the share of scored trials the hidden tests accept, the same measure as the Terminal-Bench leaderboard, but on this subset only, so it ranks the arms against each other and cannot be compared with the public leaderboard. Each row also shows the peak context (the largest prompt one request sent, fresh input plus cache), input and output tokens per trial, tokens per solved task, cost when `--price` is set, and agent time.
 
@@ -73,7 +103,7 @@ With 15 frozen tasks and 5 samples per arm, each arm has 75 trials. A pass-rate 
 | File | Purpose |
 | --- | --- |
 | `suites.json` | Model, OpenCode version, dataset pin, task pool, images, frozen subset, sample counts |
-| `make-jobs.mjs` | Writes `jobs/*.json`; `--check` fails on drift |
+| `make-jobs.mjs` | Writes `jobs/*.json` for smoke (every arm on the newest version), calibrate (`bare`), main (`bare`, then `harness` and `harness-awf` per version) and ablation; `--check` fails on drift |
 | `jobs/` | Generated Harbor job files, one per suite, subset and arm |
 | `check-images.sh` | Checks the bundle mount and validates the bench workflows in every task image, no model call |
 | `run.mjs` | Runs a subset with interleaved arms |

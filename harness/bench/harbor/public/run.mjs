@@ -10,7 +10,7 @@
 // --print lists the commands without running them. Run from the repository
 // root with OPENCODE_API_KEY set.
 
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -25,8 +25,8 @@ const flag = (name) => {
 }
 const [suiteName, subset] = args.filter((a, i) => !a.startsWith('--') && !args[i - 1]?.startsWith('--'))
 const suite = spec.suites[suiteName]
-if (!suite || !['smoke', 'calibrate', 'main'].includes(subset)) {
-  console.error('usage: run.mjs <suite> <smoke|calibrate|main> [--samples N] [--arms a,b] [--seed S] [--run-id ID] [--print]')
+if (!suite || !['smoke', 'calibrate', 'main', 'ablation'].includes(subset)) {
+  console.error('usage: run.mjs <suite> <smoke|calibrate|main|ablation> [--samples N] [--arms a,b] [--seed S] [--run-id ID] [--print]')
   process.exit(2)
 }
 
@@ -36,11 +36,12 @@ const jobFiles = fs
 let arms = jobFiles.map((f) => f.slice(`${suiteName}-${subset}-`.length, -'.json'.length)).sort()
 if (flag('--arms')) arms = flag('--arms').split(',').filter((a) => arms.includes(a))
 if (arms.length === 0) {
-  console.error(`run.mjs: no job files for ${suiteName}-${subset}; run make-jobs.mjs, and calibrate before main`)
+  console.error(`run.mjs: no job files for ${suiteName}-${subset}; run make-jobs.mjs, and calibrate before main or ablation`)
   process.exit(2)
 }
 
-const defaultSamples = subset === 'calibrate' ? suite.calibrationSamples : subset === 'main' ? suite.samples : 1
+const defaultSamples =
+  subset === 'calibrate' ? suite.calibrationSamples : subset === 'main' ? suite.samples : subset === 'ablation' ? (suite.ablationSamples ?? suite.samples) : 1
 const samples = Number(flag('--samples') ?? defaultSamples)
 const runId = flag('--run-id') ?? `${suiteName}-${subset}-${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}`
 const jobsDir = path.join('harness/bench/harbor/jobs/public', runId)
@@ -104,14 +105,66 @@ if (args.includes('--print')) {
   process.exit(0)
 }
 
+// Which harness each arm runs: the version is the arm name's suffix. Record
+// each version's image ID and labels, and refuse to start when an image or
+// its skills copy is missing.
+function harnessVersions() {
+  const out = {}
+  for (const version of spec.harnessVersions) {
+    if (!manifest.arms.some((arm) => arm.endsWith(`-${version}`))) continue
+    const image = `${spec.bundleRepository}:${version}`
+    const skills = path.join(HERE, '..', '.skills', version)
+    let inspect
+    try {
+      inspect = JSON.parse(execFileSync('docker', ['image', 'inspect', image], { encoding: 'utf8' }))[0]
+    } catch {
+      throw new Error(`missing image ${image}: build it, or tag an existing bench image with that version`)
+    }
+    if (!fs.existsSync(skills)) {
+      throw new Error(`missing ${path.relative(ROOT, skills)}: run harness/bench/harbor/snapshot-skills.sh ${image} ${version}`)
+    }
+    const labels = inspect?.Config?.Labels ?? {}
+    out[version] = {
+      image,
+      id: String(inspect.Id ?? '').replace(/^sha256:/, '').slice(0, 12),
+      commit: labels['org.vasilvestre.harness.commit'] ?? null,
+      content: labels['org.vasilvestre.harness.content'] ?? null,
+    }
+  }
+  return out
+}
+
 if (!process.env.OPENCODE_API_KEY) {
   console.error('run.mjs: set OPENCODE_API_KEY first')
+  process.exit(2)
+}
+
+try {
+  const current = harnessVersions()
+  if (manifest.harness) {
+    // A resumed run must keep the images it started with.
+    for (const [version, info] of Object.entries(manifest.harness)) {
+      if (current[version] && current[version].id !== info.id) {
+        throw new Error(`${info.image} changed since this run started (${info.id} -> ${current[version].id}); finish it on the same image or start a new --run-id`)
+      }
+    }
+  } else manifest.harness = current
+} catch (error) {
+  console.error(`run.mjs: ${error.message}`)
   process.exit(2)
 }
 
 fs.mkdirSync(path.join(ROOT, jobsDir), { recursive: true })
 fs.writeFileSync(path.join(ROOT, jobsDir, 'run.json'), `${JSON.stringify(manifest, null, 2)}\n`)
 console.log(`run ${runId}: ${plan.length} job(s), seed ${seedUsed}`)
+
+const missingJobs = [...new Set(plan.map((step) => step.arm))].filter(
+  (arm) => !fs.existsSync(path.join(HERE, 'jobs', `${suiteName}-${subset}-${arm}.json`)),
+)
+if (missingJobs.length) {
+  console.error(`run.mjs: no job file for arm(s) ${missingJobs.join(', ')}; the job files changed since this run started`)
+  process.exit(2)
+}
 
 for (const [index, step] of plan.entries()) {
   const jobName = `${step.arm}-s${step.sample}`

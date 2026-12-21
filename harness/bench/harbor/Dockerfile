@@ -88,11 +88,13 @@ RUN set -eu; \
     printf '%s\n' "$version" | grep -Eq 'v?2\.[0-9]+\.[0-9]+'; \
     awf --version; \
     awf workflow list; \
-    awf workflow list --format json | jq -e 'any(.[]; .name == "vasilvestre" and (.workflows | length) == 15)' >/dev/null; \
+    pack_workflows="$(find /opt/awf/workflow-packs/vasilvestre/workflows -type f \( -name '*.yaml' -o -name '*.yml' \) | wc -l)"; \
+    test "$pack_workflows" -gt 0; \
+    awf workflow list --format json | jq -e --argjson n "$pack_workflows" 'any(.[]; .name == "vasilvestre" and (.workflows | length) == $n)' >/dev/null; \
     awf workflow list --format json | jq -e 'any(.[]; .name == "(global)" and (.workflows | index("ask-pr")) != null and (.workflows | index("squash-pr")) != null)' >/dev/null; \
-    test "$(find /opt/opencode/skills -mindepth 1 -maxdepth 1 -type d | wc -l)" -eq 8; \
+    test "$(find /opt/opencode/skills -mindepth 1 -maxdepth 1 -type d | wc -l)" -ge 1; \
     for skill in /opt/opencode/skills/*/; do test -f "$skill/SKILL.md"; done; \
-    node -e "import('/opt/opencode-harness/index.js').then(m => { if (Object.keys(m.registry).length !== 13) process.exit(1); })"; \
+    node -e "const fs = require('fs'); const deps = Object.keys(JSON.parse(fs.readFileSync('/opt/opencode-harness/package.json', 'utf8')).dependencies).filter((n) => n.startsWith('@vasilvestre/opencode-') && n !== '@vasilvestre/opencode-plugin-kit'); import('/opt/opencode-harness/index.js').then((m) => { const n = Object.keys(m.registry).length; if (n === 0 || n !== deps.length) { console.error('registry has ' + n + ' plugins, package lists ' + deps.length); process.exit(1); } })"; \
     rtk --version; \
     gh --version | head -n 1; \
     for bin in awf rtk gh rg; do test -x "/opt/harness-bin/$bin"; done
