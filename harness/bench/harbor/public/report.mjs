@@ -265,6 +265,44 @@ if (args.includes('--json')) {
     lines.push(`| --- | ${activityArms.map(() => '---:').join(' | ')} |`)
     for (const key of ranked.slice(0, 25)) lines.push(`| ${key} | ${activityArms.map((arm) => fmt(perTrial(arm, key), 2)).join(' | ')} |`)
   }
+  // Which tasks carry an arm's cost difference: a ratio over the whole
+  // subset can come from one long exploration on one task.
+  const spend = (t) => (price ? cost(t) : t.tokens.input + t.tokens.output)
+  const unit = price ? 'cost' : 'tokens'
+  const showSpend = (x) => (price ? `$${fmt(x, 3)}` : k(x))
+  const drivers = []
+  for (const arm of arms) {
+    if (arm === baseline) continue
+    const armTasks = groupBy(byArm.get(arm).filter((t) => SCORED.has(t.outcome)), (t) => t.task)
+    for (const [task, list] of armTasks) {
+      const base = baseTasks.get(task)
+      if (!base?.length) continue
+      const a = mean(base.map(spend))
+      const b = mean(list.map(spend))
+      if (Number.isFinite(a) && Number.isFinite(b)) drivers.push({ arm, task, a, b, diff: b - a })
+    }
+  }
+  if (drivers.length) {
+    lines.push('')
+    lines.push(`## Where the ${unit} difference comes from`)
+    lines.push('')
+    lines.push(`Mean ${unit} per trial on each task, against \`${baseline}\`, largest differences first. One task far above the rest means the subset ratio rests on it.`)
+    for (const arm of arms.filter((a) => a !== baseline)) {
+      const rows = drivers.filter((d) => d.arm === arm).sort((x, y) => Math.abs(y.diff) - Math.abs(x.diff))
+      if (!rows.length) continue
+      const total = rows.reduce((t, d) => t + d.diff, 0)
+      lines.push('')
+      lines.push(`**${arm}**: total difference ${total >= 0 ? '+' : ''}${showSpend(total)} per pass through the subset.`)
+      lines.push('')
+      lines.push(`| Task | ${baseline} | ${arm} | Difference | Share of total |`)
+      lines.push('| --- | ---: | ---: | ---: | ---: |')
+      for (const d of rows.slice(0, 8)) {
+        lines.push(
+          `| ${d.task} | ${showSpend(d.a)} | ${showSpend(d.b)} | ${d.diff >= 0 ? '+' : ''}${showSpend(d.diff)} | ${total ? pct(d.diff / total) : '–'} |`,
+        )
+      }
+    }
+  }
   lines.push('')
   lines.push('## Per task')
   lines.push('')
