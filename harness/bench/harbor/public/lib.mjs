@@ -95,6 +95,31 @@ const PROVIDER_EXCEPTIONS = new Set([
 // Anything else (image pull, container start, agent setup, verifier crash) is
 // infrastructure, dropped and counted the same way.
 
+// Harbor wraps some provider and setup failures in NonZeroAgentExitCodeError,
+// so the exception type alone counts them as agent errors: a 502 from a
+// proxy being redeployed, a provider that never sends headers, a Node
+// install that fails before the agent starts. The cause is in the exception
+// message or in OpenCode's own error events. Tool output is not searched: a
+// task about a web server can print "502" itself.
+const WRAPPED_CAUSES = [
+  ['provider', /provider\.transport|Timed out waiting for response headers/i],
+  ['provider', /\b(429|502|503|504)\b.{0,40}(Too Many Requests|Bad Gateway|Service Unavailable|Gateway Time-?out)/i],
+  ['provider', /rate.?limit|ECONNREFUSED|ECONNRESET|socket hang up|fetch failed/i],
+  ['infra', /nvm install|try nvm ls-remote|npm ERR! (code|network)/i],
+]
+
+function wrappedCause(trialDir, exception) {
+  const sources = [String(exception?.exception_message ?? '')]
+  try {
+    const log = fs.readFileSync(path.join(trialDir, 'agent', 'opencode-v2.txt'), 'utf8')
+    for (const line of log.split('\n')) if (line.includes('"type":"error"')) sources.push(line)
+  } catch {}
+  for (const text of sources) {
+    for (const [cause, pattern] of WRAPPED_CAUSES) if (pattern.test(text)) return cause
+  }
+  return null
+}
+
 function sessionTokens(trialDir) {
   const source = path.join(trialDir, 'agent', 'opencode-v2', 'xdg-data', 'opencode', 'opencode.db')
   if (!fs.existsSync(source)) return null
@@ -224,8 +249,10 @@ export function parseTrial(trialDir) {
   const exceptionType = exception?.exception_type ?? null
 
   const hasReward = reward !== null && reward !== undefined && !Number.isNaN(Number(reward))
+  const wrapped = exceptionType === 'NonZeroAgentExitCodeError' ? wrappedCause(trialDir, exception) : null
   let outcome
   if (exception && PROVIDER_EXCEPTIONS.has(exceptionType)) outcome = 'provider'
+  else if (wrapped) outcome = wrapped
   else if (exception && !AGENT_EXCEPTIONS.has(exceptionType)) outcome = hasReward ? (Number(reward) >= 1 ? 'pass' : 'fail') : 'infra'
   else if (!hasReward && !exception) outcome = 'infra'
   else if (Number(reward) >= 1) outcome = 'pass'
@@ -281,6 +308,8 @@ export function parseTrial(trialDir) {
     factors,
     task,
     outcome,
+    // Set when a NonZeroAgentExitCodeError was reclassified from its message.
+    wrappedCause: wrapped,
     pass: outcome === 'pass',
     reward,
     exceptionType,
