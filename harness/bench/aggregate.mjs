@@ -30,7 +30,7 @@ const signed = (value, digits = 1) => {
 };
 const pct = (value) => (value == null ? 'n/a' : `${round(value * 100, 1).toFixed(1)}%`);
 const signedPts = (delta) => (delta == null ? 'n/a' : `${delta > 0 ? '+' : ''}${round(delta * 100, 1).toFixed(1)} pts`);
-const armOrder = (arm) => (arm === 'base' ? 0 : arm === 'harness' ? 2 : 1);
+const armOrder = (arm) => (arm === 'base' ? 0 : arm.startsWith('harness') ? 2 : 1);
 const sortArms = (arms) => [...arms].sort((a, b) => armOrder(a) - armOrder(b) || a.localeCompare(b));
 
 function summarizeGroup(rows, component, kind) {
@@ -142,7 +142,11 @@ export function summarizeCells(cells) {
     if (byArm.base) {
       const onlyArm = arms.find((arm) => arm.startsWith('only-'));
       if (onlyArm) effects.only = effectDelta(byArm[onlyArm], byArm.base);
-      if (byArm.harness) effects.harness = effectDelta(byArm.harness, byArm.base);
+      if (byArm.agents) effects.agents = effectDelta(byArm.agents, byArm.base);
+      // One effect per harness arm, so harness-0.2.5 and harness-0.2.6 sit side by side.
+      for (const arm of arms.filter((name) => name.startsWith('harness'))) {
+        effects[arm] = effectDelta(byArm[arm], byArm.base);
+      }
     }
     tasks[taskName] = { name: taskName, component, kind, arms: byArm, effects };
   }

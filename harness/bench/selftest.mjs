@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { aggregate } from './aggregate.mjs';
+import { aggregate, summarizeCells } from './aggregate.mjs';
 import {
   FIXTURES_DIR,
   HERE,
@@ -17,6 +17,9 @@ import {
   buildConfigObject,
   discoverSkills,
   enabledTaskMcps,
+  isHarnessArm,
+  pluginSpecsForArm,
+  instructionsForArm,
   skillsForArm,
   syncLocalPlugins,
 } from './run.mjs';
@@ -226,11 +229,29 @@ const run = async () => {
   assert.deepEqual(skillsForArm(skillTask, 'base', skills), []);
   ok('skills appear only in the matching skill arm or harness arm');
 
+  const versionArms = ['harness-0.2.5', 'harness-0.2.6'];
+  assert.deepEqual(armsForTask(skillTask, skills, versionArms), ['base', 'only-debugging', ...versionArms]);
+  assert.deepEqual(armsForTask(genericTask, skills, versionArms), ['base', ...versionArms]);
+  assert.deepEqual(skillsForArm(skillTask, 'harness-0.2.5', skills), skills);
+  assert.equal(isHarnessArm('harness-0.2.5'), true);
+  assert.equal(isHarnessArm('harness'), true);
+  assert.equal(isHarnessArm('only-debugging'), false);
+  const versionedConfig = buildConfigObject({
+    task: loadedPlainStyle,
+    arm: 'harness-0.2.5',
+    model: 'm/x',
+    providerBlock: { sample: true },
+    stubs: {},
+    logPath: '/tmp/example-events.jsonl',
+  });
+  assert.deepEqual(versionedConfig.plugins[0].options.disabled, []);
+  ok('a published harness version is its own arm with every skill and no disabled plugin');
+
   const logPath = '/tmp/example-events.jsonl';
   const providerBlock = { sample: true };
   const base = buildConfigObject({ task: loadedPlainStyle, arm: 'base', model: 'm/x', providerBlock, stubs: { ambient: { type: 'local', command: ['true'], disabled: true } }, logPath });
   assert.equal(base.plugins, undefined);
-  assert.deepEqual(base.providers, { 'opencode-go': providerBlock });
+  assert.deepEqual(base.providers, { m: providerBlock });
   assert.deepEqual(base.mcp.servers.ambient, { type: 'local', command: ['true'], disabled: true });
 
   const optedTask = {
@@ -294,6 +315,45 @@ const run = async () => {
   assert.equal(taskCli.status, 0, taskCli.stderr);
   assert.match(taskCli.stdout, /task plain-style/);
   ok('plain-style task fails before a fix and passes after the reference answer');
+
+  const sampleCell = (arm, input) => ({
+    arm,
+    task: 'versioned',
+    component: 'plain-style',
+    kind: 'plugin',
+    rep: 1,
+    status: 'ok',
+    pass: true,
+    wallMs: 1000,
+    tokens: { input, output: 10, reasoning: 0, cacheRead: 0, cacheWrite: 0, cost: 0 },
+    toolCalls: { total: 1, error: 0, byName: {}, shellNonZeroExit: 0 },
+    pluginEvents: { total: 0, byPluginEvent: {}, byPlugin: {} },
+    check: { pass: true },
+  });
+  const versioned = summarizeCells([
+    sampleCell('base', 100),
+    sampleCell('agents', 150),
+    sampleCell('harness-0.2.5', 250),
+    sampleCell('harness-0.2.6', 400),
+  ]);
+  assert.deepEqual(Object.keys(versioned.tasks.versioned.effects).sort(), [
+    'agents',
+    'harness-0.2.5',
+    'harness-0.2.6',
+  ]);
+  assert.equal(versioned.tasks.versioned.effects.agents.meanTokens.input, 50);
+  assert.equal(versioned.tasks.versioned.effects['harness-0.2.5'].meanTokens.input, 150);
+  assert.equal(versioned.tasks.versioned.effects['harness-0.2.6'].meanTokens.input, 300);
+  ok('aggregate reports one effect per harness version');
+
+  const agentsTask = { name: 'overhead-agents', kind: 'agents', prompt: 'x', check: () => ({ pass: true }) };
+  assert.deepEqual(armsForTask(agentsTask, skills), ['base', 'agents', 'harness']);
+  assert.deepEqual(pluginSpecsForArm(agentsTask, 'agents', null), [{ package: './plugins/opencode-agents' }]);
+  assert.deepEqual(skillsForArm(agentsTask, 'agents', skills), []);
+  assert.equal(instructionsForArm('agents', '/rep').length, 3);
+  assert.equal(instructionsForArm('agents', '/rep')[0], path.join('/rep', 'workspace-hygiene.md'));
+  assert.deepEqual(instructionsForArm('base', '/rep'), []);
+  ok('the agents arm loads the agents package and the instruction files, no skill');
 
   const runDir = path.join(root, 'run');
   fs.mkdirSync(runDir);

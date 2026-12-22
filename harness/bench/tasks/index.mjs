@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const TASKS_DIR = path.dirname(fileURLToPath(import.meta.url));
 
-const KINDS = new Set(['plugin', 'skill', 'generic']);
+const KINDS = new Set(['plugin', 'skill', 'generic', 'agents']);
 const NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 
 const assert = (condition, message) => {
@@ -18,7 +18,7 @@ function validateTask(task, source) {
   const where = `${source}: ${task?.name ?? 'unnamed'}`;
   assert(task && typeof task === 'object', `${source}: task must be an object`);
   assert(typeof task.name === 'string' && NAME_RE.test(task.name), `${where}: name must be lowercase letters, digits and dashes`);
-  assert(KINDS.has(task.kind), `${where}: kind must be plugin, skill or generic`);
+  assert(KINDS.has(task.kind), `${where}: kind must be plugin, skill, generic or agents`);
   if (task.kind !== 'generic') {
     assert(typeof task.component === 'string' && task.component.length > 0, `${where}: component is required for a ${task.kind} task`);
   } else if (task.component != null) {

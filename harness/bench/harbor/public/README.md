@@ -58,7 +58,7 @@ Each public task brings its own image. The harness arms mount the harness from t
 6b. **Ablate** on the short frozen tasks listed under `ablation` in `suites.json`: `harness`, `harness-no-hint` and `harness-no-plain-style`, `ablationSamples` each: `node harness/bench/harbor/public/run.mjs tb21-hard ablation`, then `report.mjs … --baseline harness`. A fixed prompt difference shows with few trials on short tasks, so the ablation stays cheap.
 7. **Report**: `node harness/bench/harbor/public/report.mjs harness/bench/harbor/jobs/public/<run-id> --price in=<usd>,cache=<usd>,out=<usd> --record`. Commit `results/history.jsonl`, then `node harness/bench/harbor/public/leaderboard.mjs` shows every recorded run.
 
-Each sample runs every arm once, in a shuffled order, so a provider slowdown during the run spreads over the arms. A run stopped halfway resumes with the same `--run-id`: finished jobs are skipped and the order is kept. `--print` lists the Harbor commands without running them.
+Each sample runs every arm once, in a shuffled order, so a provider slowdown during the run spreads over the arms. A run stopped halfway resumes with the same `--run-id`: finished jobs are skipped and the order is kept. `--print` lists the Harbor commands without running them. By default jobs run one after another with `concurrentTrials` trials in flight. `--job-concurrency N` runs up to N jobs at once and splits `concurrentTrials` across them (for example, `4` gives 4 jobs × 3 trials for 12 total), so the total container budget stays fixed while per-job tails overlap.
 
 ## What the public suites can prove
 

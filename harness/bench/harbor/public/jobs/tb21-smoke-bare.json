@@ -3,7 +3,7 @@
   "job_name": "tb21-smoke-bare",
   "jobs_dir": "harness/bench/harbor/jobs/public",
   "n_samples": 1,
-  "n_concurrent_trials": 4,
+  "n_concurrent_trials": 12,
   "quiet": true,
   "retry": {
     "max_retries": 2
@@ -11,7 +11,7 @@
   "agents": [
     {
       "name": "opencode-v2",
-      "model_name": "opencode-go/deepseek-v4.1-flash",
+      "model_name": "litellm/deepseek-flash",
       "kwargs": {
         "version": "2.6.3",
         "disable_web_search": true,
@@ -65,11 +65,76 @@
               "effect": "allow"
             }
           ],
-          "plugins": []
+          "plugins": [],
+          "providers": {
+            "litellm": {
+              "package": "@opencode/ai/providers/openai-compatible",
+              "settings": {
+                "baseURL": "https://dots-perso.taild8ab20.ts.net",
+                "apiKey": "{env:LITELLM_API_KEY}"
+              },
+              "models": {
+                "deepseek-flash": {
+                  "name": "deepseek-flash (liteLLM quota rotation)",
+                  "modelID": "deepseek-flash",
+                  "capabilities": {
+                    "tools": true,
+                    "temperature": true,
+                    "input": [
+                      "text",
+                      "image"
+                    ],
+                    "output": [
+                      "text"
+                    ],
+                    "reasoning": {
+                      "supported": true,
+                      "effort": [
+                        "low",
+                        "high",
+                        "max"
+                      ]
+                    }
+                  },
+                  "limit": {
+                    "context": 600000,
+                    "output": 384000
+                  }
+                },
+                "muse-ember-1.1": {
+                  "name": "muse-ember-1.1 (OpenKodo via LiteLLM)",
+                  "modelID": "openkodo/muse-ember-1.1",
+                  "capabilities": {
+                    "tools": true,
+                    "temperature": true,
+                    "input": [
+                      "text",
+                      "image"
+                    ],
+                    "output": [
+                      "text"
+                    ],
+                    "reasoning": {
+                      "supported": true,
+                      "effort": [
+                        "low",
+                        "high",
+                        "max"
+                      ]
+                    }
+                  },
+                  "limit": {
+                    "context": 1048576,
+                    "output": 524288
+                  }
+                }
+              }
+            }
+          }
         }
       },
       "env": {
-        "OPENCODE_API_KEY": "${OPENCODE_API_KEY}",
+        "LITELLM_API_KEY": "${LITELLM_API_KEY}",
         "BENCH_ARM": "bare"
       }
     }
@@ -82,5 +147,10 @@
         "terminal-bench/fix-git"
       ]
     }
-  ]
+  ],
+  "environment": {
+    "extra_docker_compose": [
+      "harness/bench/harbor/public/litellm-hosts.yaml"
+    ]
+  }
 }

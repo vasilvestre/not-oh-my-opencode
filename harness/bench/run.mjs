@@ -3,7 +3,7 @@
 // fixture copied under /tmp/opencode, and records only deterministic numbers:
 // checks, files, opencode.db rows and plugin metrics JSONL.
 
-import { spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -59,6 +59,62 @@ const slug = (arm) => arm.replace(/[^a-zA-Z0-9._-]/g, '_');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const rel = (runDir, file) => (file ? path.relative(runDir, file) : null);
 
+// A harness arm is either the working tree (`harness`) or one published version
+// (`harness-0.2.5`), installed once per version under .versions/.
+export const isHarnessArm = (arm) => arm === 'harness' || /^harness-\d/.test(arm);
+export const harnessVersionOf = (arm) =>
+  isHarnessArm(arm) && arm !== 'harness' ? arm.slice('harness-'.length) : null;
+
+const VERSIONS_DIR = path.join(HERE, '.versions');
+const HARNESS_VERSION_DIRS = new Map();
+
+export function ensureHarnessVersion(version) {
+  const dir = path.join(VERSIONS_DIR, version);
+  const pkgDir = path.join(dir, 'node_modules/@vasilvestre/opencode-harness');
+  const pkgFile = path.join(pkgDir, 'package.json');
+  if (fs.existsSync(pkgFile) && JSON.parse(fs.readFileSync(pkgFile, 'utf8')).version === version) {
+    HARNESS_VERSION_DIRS.set(version, pkgDir);
+    return pkgDir;
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  // The package pins its plugins with ^ ranges, so a plain install today would
+  // pull newer minors and erase the difference between two versions. --before
+  // pins the tree to the version's publish date.
+  const times = JSON.parse(
+    execFileSync('npm', ['view', `@vasilvestre/opencode-harness@${version}`, 'time', '--json'], { encoding: 'utf8' }),
+  );
+  const when = (Array.isArray(times) ? times[0] : times)[version];
+  if (!when) throw new Error(`npm knows no publish date for @vasilvestre/opencode-harness@${version}`);
+  console.log(`install @vasilvestre/opencode-harness@${version} (deps before ${when})`);
+  execFileSync(
+    'npm',
+    [
+      'install',
+      '--prefix',
+      dir,
+      '--no-save',
+      '--no-package-lock',
+      '--no-audit',
+      '--no-fund',
+      `--before=${when}`,
+      `@vasilvestre/opencode-harness@${version}`,
+    ],
+    { stdio: ['ignore', 'ignore', 'pipe'] },
+  );
+  if (!fs.existsSync(pkgFile)) throw new Error(`npm install did not produce ${pkgFile}`);
+  HARNESS_VERSION_DIRS.set(version, pkgDir);
+  return pkgDir;
+}
+
+function harnessDirForArm(arm) {
+  const version = harnessVersionOf(arm);
+  if (!version) return HARNESS_DIR;
+  const dir = HARNESS_VERSION_DIRS.get(version);
+  if (!dir) throw new Error(`harness ${version} was not installed: pass it to --harness-versions`);
+  return dir;
+}
+
 export function discoverSkills() {
   if (!fs.existsSync(SKILLS_DIR)) return [];
   return fs
@@ -68,34 +124,36 @@ export function discoverSkills() {
     .sort();
 }
 
-export function armsForTask(task, skillNames = discoverSkills()) {
-  if (task.kind === 'generic') return ['base', 'harness'];
+export function armsForTask(task, skillNames = discoverSkills(), harnessArms = ['harness']) {
+  if (task.kind === 'generic') return ['base', ...harnessArms];
+  if (task.kind === 'agents') return ['base', 'agents', ...harnessArms];
   if (task.kind === 'plugin') {
     if (!PLUGIN_NAMES.includes(task.component)) {
       throw new Error(`task ${task.name}: unknown plugin component ${task.component}; known: ${PLUGIN_NAMES.join(', ')}`);
     }
-    return ['base', `only-${task.component}`, 'harness'];
+    return ['base', `only-${task.component}`, ...harnessArms];
   }
   if (task.kind === 'skill') {
     if (!skillNames.includes(task.component)) {
       throw new Error(`task ${task.name}: unknown skill component ${task.component}; known: ${skillNames.join(', ')}`);
     }
-    return ['base', `only-${task.component}`, 'harness'];
+    return ['base', `only-${task.component}`, ...harnessArms];
   }
   throw new Error(`task ${task.name}: unknown kind ${task.kind}`);
 }
 
 export function isPluginArm(task, arm) {
-  return arm === 'harness' || (task.kind === 'plugin' && arm === `only-${task.component}`);
+  return isHarnessArm(arm) || (task.kind === 'plugin' && arm === `only-${task.component}`);
 }
 
 export function skillsForArm(task, arm, skillNames = discoverSkills()) {
-  if (arm === 'harness') return [...skillNames];
+  if (isHarnessArm(arm)) return [...skillNames];
   if (task.kind === 'skill' && arm === `only-${task.component}`) return [task.component];
   return [];
 }
 
 export function pluginSpecsForArm(task, arm, logPath) {
+  if (isAgentsArm(arm)) return [{ package: './plugins/opencode-agents' }];
   if (!isPluginArm(task, arm)) return [];
   const allOptions = task.pluginOptions ?? {};
   const onlyTarget = task.kind === 'plugin' && arm === `only-${task.component}`;
@@ -107,7 +165,7 @@ export function pluginSpecsForArm(task, arm, logPath) {
   }
   const options = {
     log: logPath,
-    disabled: arm === 'harness' ? [] : PLUGIN_NAMES.filter((name) => name !== target),
+    disabled: isHarnessArm(arm) ? [] : PLUGIN_NAMES.filter((name) => name !== target),
     plugins,
   };
   return [{ package: './plugins/opencode-harness', options }];
@@ -120,15 +178,29 @@ export function enabledTaskMcps(task) {
     .sort();
 }
 
-export function buildConfigObject({ task, arm, model, providerBlock, stubs, logPath }) {
+export const providerFromModel = (model) =>
+  model.includes('/') ? model.slice(0, model.indexOf('/')) : 'opencode-go';
+
+// The agents arm loads the Markdown agents and commands from their own package
+// plus the instruction files a real install lists in opencode.jsonc.
+export const AGENTS_PKG = path.join(PLUGINS_DIR, 'opencode-agents');
+export const INSTRUCTION_FILES = ['workspace-hygiene.md', 'tool-routing.md', 'git-workflow.md'];
+export const isAgentsArm = (arm) => arm === 'agents';
+// Absolute paths: OpenCode resolves a relative instruction path against the
+// working directory, not the config directory, so a relative one finds nothing.
+export const instructionsForArm = (arm, dir) =>
+  isAgentsArm(arm) ? INSTRUCTION_FILES.map((file) => path.join(dir, file)) : [];
+
+export function buildConfigObject({ task, arm, model, providerBlock, stubs, logPath, instructions = [] }) {
   const cfg = {
     $schema: 'https://opencode.ai/config.json',
     model,
-    providers: { 'opencode-go': providerBlock ?? {} },
+    providers: { [providerFromModel(model)]: providerBlock ?? {} },
     permissions: PERMISSIONS,
     policies: [{ action: 'mcp.use', resource: '*', effect: 'allow' }],
     mcp: { servers: { ...(stubs ?? {}), ...(task.mcp ?? {}) } },
   };
+  if (instructions.length) cfg.instructions = instructions;
   const specs = pluginSpecsForArm(task, arm, logPath);
   if (specs.length) cfg.plugins = specs;
   return cfg;
@@ -145,11 +217,12 @@ function readLiveConfig() {
   return JSON.parse(stripped);
 }
 
-function providerBlockFromLive() {
+function providerBlockFromLive(model) {
   const live = readLiveConfig();
-  // shell-guard's bench reads providers.opencode-go; older config shape used
-  // provider. The value stays in the replica config only and is never printed.
-  return live.providers?.['opencode-go'] ?? live.provider?.['opencode-go'] ?? {};
+  // shell-guard's bench reads the model's provider block; older config shape
+  // used provider. The value stays in the replica config only, never printed.
+  const id = providerFromModel(model);
+  return live.providers?.[id] ?? live.provider?.[id] ?? {};
 }
 
 export function cellEnv(xdgDir, homeDir) {
@@ -178,12 +251,29 @@ export function materializeReplica({ xdgDir, homeDir, task, arm, model, provider
   fs.mkdirSync(skillsDir, { recursive: true });
   fs.mkdirSync(homeDir, { recursive: true });
   const specs = pluginSpecsForArm(task, arm, logPath);
-  if (specs.length) fs.symlinkSync(HARNESS_DIR, path.join(pluginsDir, 'opencode-harness'), 'dir');
+  if (isAgentsArm(arm)) {
+    fs.symlinkSync(AGENTS_PKG, path.join(pluginsDir, 'opencode-agents'), 'dir');
+    const instructionsDir = path.join(opencodeDir, 'instructions');
+    fs.mkdirSync(instructionsDir, { recursive: true });
+    for (const file of INSTRUCTION_FILES) {
+      fs.copyFileSync(path.join(REPO_ROOT, 'instructions', file), path.join(instructionsDir, file));
+    }
+  } else if (specs.length) {
+    fs.symlinkSync(harnessDirForArm(arm), path.join(pluginsDir, 'opencode-harness'), 'dir');
+  }
   const skills = skillsForArm(task, arm, skillNames);
   for (const skill of skills) {
     fs.symlinkSync(path.join(SKILLS_DIR, skill), path.join(skillsDir, skill), 'dir');
   }
-  const cfg = buildConfigObject({ task, arm, model, providerBlock, stubs, logPath });
+  const cfg = buildConfigObject({
+    task,
+    arm,
+    model,
+    providerBlock,
+    stubs,
+    logPath,
+    instructions: instructionsForArm(arm, path.join(opencodeDir, 'instructions')),
+  });
   fs.writeFileSync(path.join(opencodeDir, 'opencode.jsonc'), `${JSON.stringify(cfg, null, 2)}\n`);
   return { opencodeDir, pluginsDir, skillsDir, skills };
 }
@@ -766,7 +856,9 @@ function usage(defaults) {
   --model MODEL        model id (default ${defaults.model})
   --tasks a,b          comma-separated task names
   --components a,b     comma-separated component names (plugin or skill)
-  --arms a,b           comma-separated arm names: base, harness, only-<component>
+  --arms a,b           comma-separated arm names: base, harness, harness-<version>, only-<component>
+  --harness-versions a,b  run each published harness version as its own arm; installs the
+                       version under .versions/ once, dependencies pinned to its publish date
   --run-dir DIR        reuse or create an exact run directory (resumable: skips cells with status ok)
   --timeout SEC        per opencode run timeout (default ${defaults.timeoutSec})
   --retries N          attempts per cell (default ${defaults.retries})
@@ -793,6 +885,7 @@ async function main() {
   let armsFilter = null;
   let runDirArg = '';
   let listOnly = false;
+  let harnessVersions = [];
 
   const defaults = () => ({ reps, model, timeoutSec, retries, retryWait, jobs });
   const args = process.argv.slice(2);
@@ -804,6 +897,7 @@ async function main() {
     else if (arg === '--tasks') tasksFilter = args.shift().split(',').filter(Boolean);
     else if (arg === '--components') componentsFilter = args.shift().split(',').filter(Boolean);
     else if (arg === '--arms') armsFilter = args.shift().split(',').filter(Boolean);
+    else if (arg === '--harness-versions') harnessVersions = args.shift().split(',').filter(Boolean);
     else if (arg === '--run-dir') runDirArg = args.shift();
     else if (arg === '--timeout') {
       timeoutSec = Number(args.shift());
@@ -827,6 +921,10 @@ async function main() {
   if (!Number.isInteger(retries) || retries < 1) throw new Error(`retries must be a positive integer: ${retries}`);
   if (!Number.isFinite(retryWait) || retryWait < 0) throw new Error(`retry-wait must be a non-negative number: ${retryWait}`);
   if (!Number.isInteger(jobs) || jobs < 1) throw new Error(`jobs must be a positive integer: ${jobs}`);
+  for (const version of harnessVersions) {
+    if (!/^\d+\.\d+\.\d+([-+].+)?$/.test(version)) throw new Error(`bad harness version: ${version}`);
+  }
+  const harnessArms = harnessVersions.length ? harnessVersions.map((version) => `harness-${version}`) : ['harness'];
 
   const tasks = await loadTasks();
   const skillNames = discoverSkills();
@@ -844,15 +942,15 @@ async function main() {
   if (componentsFilter) selectedTasks = selectedTasks.filter((task) => task.component && componentsFilter.includes(task.component));
   if (!selectedTasks.length) throw new Error(`no matching tasks; known: ${[...knownTaskNames].join(', ')}`);
 
-  const allKnownArms = new Set(['base', 'harness']);
-  for (const task of tasks) for (const arm of armsForTask(task, skillNames)) allKnownArms.add(arm);
+  const allKnownArms = new Set(['base', ...harnessArms]);
+  for (const task of tasks) for (const arm of armsForTask(task, skillNames, harnessArms)) allKnownArms.add(arm);
   for (const arm of armsFilter ?? []) {
     if (!allKnownArms.has(arm)) throw new Error(`unknown arm: ${arm}; known: ${[...allKnownArms].sort().join(', ')}`);
   }
 
   const plan = selectedTasks.map((task) => ({
     task,
-    arms: armsForTask(task, skillNames).filter((arm) => !armsFilter || armsFilter.includes(arm)),
+    arms: armsForTask(task, skillNames, harnessArms).filter((arm) => !armsFilter || armsFilter.includes(arm)),
   }));
   if (!plan.some((entry) => entry.arms.length)) throw new Error(`no matching arms for the selected tasks: ${(armsFilter ?? []).join(', ')}`);
 
@@ -873,7 +971,8 @@ async function main() {
   fs.mkdirSync(cacheDir, { recursive: true });
 
   if (plan.some((entry) => entry.arms.some((arm) => isPluginArm(entry.task, arm)))) syncLocalPlugins();
-  const providerBlock = providerBlockFromLive();
+  for (const version of harnessVersions) ensureHarnessVersion(version);
+  const providerBlock = providerBlockFromLive(model);
 
   const metaFile = path.join(runDir, 'meta.json');
   if (!fs.existsSync(metaFile)) {
@@ -883,6 +982,7 @@ async function main() {
         {
           model,
           reps,
+          harnessArms,
           tasks: selectedTasks.map((task) => task.name),
           arms: plan.map((entry) => ({ task: entry.task.name, arms: entry.arms })),
           timeoutSec,
@@ -899,6 +999,7 @@ async function main() {
 
   console.log(`run: ${runDir}`);
   console.log(`model: ${model}, tasks: ${plan.map((entry) => entry.task.name).join(',')}, reps: ${reps}`);
+  console.log(`harness: ${harnessVersions.length ? harnessVersions.join(',') : 'local working tree'}`);
   console.log(`fixtures: ${tempRoot}`);
 
   const templates = new Map();
