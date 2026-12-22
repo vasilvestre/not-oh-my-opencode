@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import re
 import shutil
 import sqlite3
 import subprocess
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from functools import lru_cache
 from pathlib import Path
 from typing import TypeAlias
 
@@ -50,6 +52,22 @@ PROMPT_EDGE_SQL = (
 )
 SqlValue: TypeAlias = str | int | float | bytes | None
 OpenCodeRow: TypeAlias = tuple[SqlValue, ...]
+# The server's FTS index (experimental.sqlite_fts) is optional and may still be
+# building. These queries run only when the tables exist and a MATCH succeeds.
+FTS_ROW_LIMIT = 500
+FTS_REASONS_PER_SESSION = 3
+FTS_COLUMNS = ("title", "summary", "user_text", "assistant_text")
+FTS_HITS_SQL = (
+    "select d.session_id, d.source_id, bm25(session_search) as score "
+    "from session_search join session_search_document as d on d.id = session_search.rowid "
+    "where session_search match ? order by score limit ?"
+)
+FTS_TEXT_SQL = (
+    "select source_id, title, summary, user_text, assistant_text "
+    "from session_search_source where source_id in ({placeholders})"
+)
+FTS_TERM = re.compile(r"\w+", re.UNICODE)
+FTS_OPERATORS = frozenset({"and", "or", "not", "near"})
 
 
 def scan_opencode(extra_roots: tuple[Path, ...], workers: int) -> list[Session]:
@@ -166,6 +184,7 @@ def _db_prompt_edges(conn: sqlite3.Connection) -> dict[str, tuple[str, str]]:
     return edges
 
 
+@lru_cache(maxsize=1)
 def _db_path() -> Path | None:
     data = _opencode_text(["db", "path"])
     candidates = [Path(data.strip()).expanduser()] if data else []
@@ -345,3 +364,125 @@ def _message_millis(path: Path) -> int | None:
     data = as_map(read_json(path))
     time_data = as_map(data.get("time")) if data is not None else None
     return int_value(time_data.get("created")) if time_data is not None else None
+
+
+def search_opencode_fts(query: str) -> dict[str, list[JsonMap]]:
+    """Return match reasons for sessions matched by OpenCode's FTS index.
+
+    The index lives beside the session tables and is optional: sqlite_fts must
+    be enabled in OpenCode. Any missing table, failed MATCH, or older database
+    returns nothing, and the caller keeps its substring results.
+    """
+    if not query.strip():
+        return {}
+    path = _db_path()
+    if path is None:
+        return {}
+    conn: sqlite3.Connection | None = None
+    try:
+        conn = sqlite3.connect(str(path), timeout=3)
+        rows = _fts_hits(conn, query)
+        if not rows:
+            return {}
+        grouped: dict[str, list[str]] = {}
+        for row in rows:
+            session_id = _row_text(row, 0)
+            source_id = _row_text(row, 1)
+            if session_id is None or source_id is None:
+                continue
+            bucket = grouped.setdefault(session_id, [])
+            if len(bucket) < FTS_REASONS_PER_SESSION and source_id not in bucket:
+                bucket.append(source_id)
+        sources = sorted({source_id for bucket in grouped.values() for source_id in bucket})
+        texts = _fts_texts(conn, sources)
+    except sqlite3.Error:
+        return {}
+    finally:
+        if conn is not None:
+            conn.close()
+    terms = [term for term in FTS_TERM.findall(query) if term.lower() not in FTS_OPERATORS]
+    reasons: dict[str, list[JsonMap]] = {}
+    for session_id, source_ids in grouped.items():
+        bucket: list[JsonMap] = []
+        for source_id in source_ids:
+            fields = texts.get(source_id)
+            if fields is None:
+                continue
+            reason = _fts_reason(query, terms, fields)
+            if reason is not None:
+                bucket.append(reason)
+        if bucket:
+            reasons[session_id] = bucket
+    return reasons
+
+
+def _fts_hits(conn: sqlite3.Connection, query: str) -> list[OpenCodeRow]:
+    try:
+        return conn.execute(FTS_HITS_SQL, (query, FTS_ROW_LIMIT)).fetchall()
+    except sqlite3.Error:
+        # Raw text such as C++ or an unclosed quote is FTS5 syntax. Try it as a
+        # quoted phrase before letting the caller fall back to substring match.
+        phrase = '"' + query.replace('"', '""') + '"'
+        try:
+            return conn.execute(FTS_HITS_SQL, (phrase, FTS_ROW_LIMIT)).fetchall()
+        except sqlite3.Error:
+            return []
+
+
+def _fts_texts(conn: sqlite3.Connection, sources: list[str]) -> dict[str, tuple[SqlValue, ...]]:
+    if not sources:
+        return {}
+    placeholders = ",".join("?" for _ in sources)
+    try:
+        rows = conn.execute(FTS_TEXT_SQL.format(placeholders=placeholders), sources).fetchall()
+    except sqlite3.Error:
+        return {}
+    texts: dict[str, tuple[SqlValue, ...]] = {}
+    for row in rows:
+        source_id = _row_text(row, 0)
+        if source_id is not None:
+            texts[source_id] = tuple(row[1:])
+    return texts
+
+
+def _fts_reason(query: str, terms: list[str], fields: tuple[SqlValue, ...]) -> JsonMap | None:
+    found: tuple[str, str, int] | None = None
+    fallback: tuple[str, str] | None = None
+    for index, name in enumerate(FTS_COLUMNS):
+        value = fields[index] if index < len(fields) else None
+        if not isinstance(value, str) or not value:
+            continue
+        if fallback is None:
+            fallback = (name, value)
+        lower = value.lower()
+        for term in terms:
+            position = lower.find(term.lower())
+            if position >= 0 and (found is None or position < found[2]):
+                found = (name, value, position)
+                break
+    if found is not None:
+        name, value, _ = found
+    elif fallback is not None:
+        name, value = fallback
+    else:
+        return None
+    return {
+        "query": query,
+        "platform": "opencode",
+        "field": f"opencode_fts_{name}",
+        "snippet": _fts_snippet(value, terms),
+    }
+
+
+def _fts_snippet(value: str, terms: list[str]) -> str:
+    lower = value.lower()
+    position = -1
+    for term in terms:
+        found = lower.find(term.lower())
+        if found >= 0:
+            position = found
+            break
+    if position < 0:
+        return " ".join(value.split())[:160]
+    start = max(position - 60, 0)
+    return value[start : start + 160]

@@ -5,7 +5,7 @@ description: "Finds, reads, and reconstructs coding-agent sessions across Codex,
 
 # Coding Agent Sessions
 
-Find local coding-agent sessions across agent products before answering from memory. Prefer the bundled finder for broad cross-platform search, then read the selected session or raw file when you need exact evidence.
+Find local coding-agent sessions across agent products before answering from memory. Prefer the bundled finder for broad cross-platform search, then read the selected session or raw file when you need exact evidence. For OpenCode-only work, prefer the server's native `opencode.session.search` and `opencode.session.read` tools when they are available; they read the same SQLite full-text index.
 
 ## PHASE 0 - PLATFORM ROUTER
 
@@ -21,7 +21,11 @@ Find local coding-agent sessions across agent products before answering from mem
    | OpenClaw, Droid, Amp, Gemini, Kimi, Qwen, Codebuff, Roo/Kilo/Cline, Kodu, Cursor CLI, Aider, Kiro, Goose, Hermes, Crush, Zed, Aside | `references/all-platforms.md` |
    | Unknown / "any session" / cross-agent search | `references/all-platforms.md` |
 
-2. **Run the broad finder first unless the user gave an exact file path. For fuzzy recall, expand the query first.**
+2. **For OpenCode-only work, use the native tools first when they are exposed.**
+
+   With `experimental.sqlite_fts` enabled, `opencode.session.search` runs full-text search over session titles, user and assistant messages, and compaction summaries, ranked with snippets and message IDs. Use `scope: "all"` for other projects, `subagents: true` for delegated work, `sessionID` for one session, and no `query` to list recent sessions. Follow a hit with `opencode.session.read({ sessionID, messageID })`. The bundled finder queries the same index for OpenCode, so fall back to it when the tools are missing or the request spans other products.
+
+3. **Run the broad finder first unless the user gave an exact file path. For fuzzy recall, expand the query first.**
 
 When the user remembers a task vaguely ("that OpenCode bug", "the dashboard PR", "when did we fix X"), derive 3-6 short query lanes before searching: product/tool aliases, repo/package names, exact error text, issue/PR/session IDs, English/Korean phrasing, and likely verbs such as `fix`, `review`, `plan`, `deploy`, or `merge`. Run the lanes together with repeated `--query` so `match_reasons` shows which wording found the hit.
 
@@ -37,13 +41,13 @@ python3 -B scripts/find-agent-sessions.py read <session-id>
 
 Use `python` instead of `python3` on systems where that is the available executable. Keep `-B`: the skill can live inside a signed app bundle, and Python bytecode caches written next to the scripts break its signature.
 
-3. **Use explorer-style parallel lanes when one query batch is not enough.**
+4. **Use explorer-style parallel lanes when one query batch is not enough.**
 
 If scope is broad (multi-month, many repos/platforms, or a vague "what happened with X"), split independent searches by names/errors, repos/cwds, platforms/models, and time windows. Use `subagent(agent="explore", background=true, description=..., prompt=...)` for these lanes, one query family per lane, and merge candidates by `id`/`path` before reading the most likely sessions.
 
-4. **Read details from search results before ad hoc digging.** Search results include `detail_hint`; run that `read <session-id> --platform <platform>` command to see the first user prompt, last user prompt, events, and child sessions together.
+5. **Read details from search results before ad hoc digging.** Search results include `detail_hint`; run that `read <session-id> --platform <platform>` command to see the first user prompt, last user prompt, events, and child sessions together.
 
-5. **Verify by opening raw transcripts for claims.** The finder normalizes formats; the raw `path` remains the source of truth.
+6. **Verify by opening raw transcripts for claims.** The finder normalizes formats; the raw `path` remains the source of truth.
 
 ## Output Contract
 
@@ -66,7 +70,7 @@ The finder prints JSON for stdout and `jq`. Every result includes:
 | `detail_hint` | Ready-to-run `read` command for detailed inspection |
 | `match_reasons` | Search-only array explaining which field/content matched each query |
 
-Each `match_reasons` entry includes `query`, `platform`, `field`, and `snippet`, so you can tell which platform matched and what content caused the hit without opening every transcript. `field` is `user_message` when the query matched a user prompt that the `first_user_message`/`last_user_message` previews do not cover, such as a prompt in the middle of the session.
+Each `match_reasons` entry includes `query`, `platform`, `field`, and `snippet`, so you can tell which platform matched and what content caused the hit without opening every transcript. `field` is `user_message` when the query matched a user prompt that the `first_user_message`/`last_user_message` previews do not cover, such as a prompt in the middle of the session. OpenCode index hits use `opencode_fts_title`, `opencode_fts_summary`, `opencode_fts_user_text`, or `opencode_fts_assistant_text`.
 
 ## Filters
 
@@ -87,7 +91,7 @@ Each `match_reasons` entry includes `query`, `platform`, `field`, and `snippet`,
 
 When `--platform` is omitted, the finder searches every registered platform in parallel. Each optional platform first probes fixed, known transcript roots and returns immediately when the product has no local store, so broad default searches stay cheap. Use repeatable flags such as `--platform openclaw --platform droid` only when narrowing. Comma-separated platform values are intentionally unsupported.
 
-For OpenCode, the finder reads `session_v2` and the legacy `session` table in `opencode.db`, then `opencode session list --format json` as a fallback. It avoids heavy `messages/` or `parts/` scans during normal list/search, and only falls back to file joins when the OpenCode DB/CLI is unavailable or explicit `--root` values request a nonstandard store.
+For OpenCode, the finder reads `session_v2` and the legacy `session` table in `opencode.db`, then `opencode session list --format json` as a fallback. It avoids heavy `messages/` or `parts/` scans during normal list/search, and only falls back to file joins when the OpenCode DB/CLI is unavailable or explicit `--root` values request a nonstandard store. When `sqlite_fts` has built its index, `--query` also uses the `session_search` FTS tables, so assistant-only matches surface with `opencode_fts_*` match reasons.
 
 Usage-only sources such as Copilot OTEL, Mux, Antigravity tokscale cache rows, Synthetic provider retagging, and Cursor IDE usage CSV are excluded from default transcript search because they do not reconstruct user prompts.
 
@@ -122,7 +126,7 @@ Use `references/codex.md` for Codex storage details.
 | Missing Codex sessions | Set `CODEX_HOME` or pass `--root /path/to/.codex`. |
 | Missing oh-my-pi / gajae-code sessions | Those stores live in `~/.omp/agent/sessions` and `~/.gjc/agent/sessions`. For a custom `PI_CONFIG_DIR` / `PI_CODING_AGENT_DIR`, pass that agent dir with `--root`. |
 | Missing OMO / Senpi sessions | The `senpi` platform searches `~/.omo/agent/sessions`, `~/.senpi/agent/sessions`, and `~/.pi/agent/sessions` (plus matching profile roots). Pass a nonstandard agent directory with `--root`. |
-| Missing OpenCode sessions | The DB is at `$(opencode db path)`, usually `~/.local/share/opencode/opencode.db`. v2 stores sessions in `session_v2`, v1 rows in `session`. Pass `--root` only for a nonstandard file store. |
+| Missing OpenCode sessions | The DB is at `$(opencode db path)`, usually `~/.local/share/opencode/opencode.db`. v2 stores sessions in `session_v2`, v1 rows in `session`. Pass `--root` only for a nonstandard file store. If an FTS query returns nothing, check that the `session_search` tables exist and `experimental.sqlite_fts` is enabled; substring matching remains as fallback. |
 | Missing Claude sessions | Search `~/.claude/projects`, `~/.claude/transcripts`, and `~/.claude/pre-compact-session-histories`; use `--root` for nonstandard config dirs. |
 | Missing Aside sessions | The Aside browser agent stores per-user data under `~/.aside/u/<n>/` (`sessions/<date>_<id>/messages.jsonl` transcripts + a `state.db` index; `agents/*/sessions/` is just a hardlink mirror). Pass `--root` for a nonstandard `.aside` dir or an exported user dir. |
 | Missing optional platform sessions | Check `references/all-platforms.md` for the exact local store. For project-local tools such as Aider, pass `--root /path/to/workspace` if the repo is outside the bounded default roots. |

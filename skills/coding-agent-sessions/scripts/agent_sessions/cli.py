@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from .jsonio import as_map, dumps, iter_jsonl
+from .opencode import search_opencode_fts
 from .scanners import DEFAULT_PLATFORMS, scan
 from .timeparse import date_bound, parse_stamp
 from .transcript import user_text
@@ -261,9 +262,15 @@ def _queries(opts: Options, rest: list[str]) -> tuple[str, ...]:
 
 
 def _search_one(sessions: list[Session], query: str, limit: int) -> tuple[str, list[tuple[Session, list[JsonMap]]]]:
+    fts = search_opencode_fts(query) if any(item.platform == "opencode" for item in sessions) else {}
     matches: list[tuple[Session, list[JsonMap]]] = []
     for item in sessions:
         reasons = _match_reasons(item, query)
+        if item.platform == "opencode":
+            extra = fts.get(item.id, [])
+            if extra:
+                seen = {(reason.get("field"), reason.get("snippet")) for reason in reasons}
+                reasons = [*reasons, *(reason for reason in extra if (reason.get("field"), reason.get("snippet")) not in seen)]
         if reasons:
             matches.append((item, reasons))
     return query, matches[:limit]
