@@ -53,7 +53,7 @@ are files only.
 
 ```
 agents/        12 agents (orchestrator, explore, librarian, reviewer, ...)
-commands/      7 slash commands
+commands/      6 slash commands
 instructions/  5 instruction files (workspace hygiene, tool routing, Atlassian, git, measuring)
 skills/        9 skills, each a directory with a SKILL.md
 ```

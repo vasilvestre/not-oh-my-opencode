@@ -5,14 +5,14 @@
 
 ## OVERVIEW
 
-A showcase of OpenCode v2 bricks: 12 agents, 7 commands, 5 instruction files, 9 skills, 15 plugin submodules, and the `@vasilvestre/opencode-harness` package that mounts 13 of the plugins as one. `harness/bench/` holds a local A/B benchmark for the bricks. It holds what cannot ship as npm packages, links what can, and points at them.
+A showcase of OpenCode v2 bricks: 12 agents, 6 commands, 5 instruction files, 9 skills, 15 plugin submodules, and the `@vasilvestre/opencode-harness` package that mounts 13 of the plugins as one. `harness/bench/` holds a local A/B benchmark for the bricks. It holds what cannot ship as npm packages, links what can, and points at them.
 
 ## STRUCTURE
 
 ```
 .
 ├── agents/            12 agents, Markdown plus YAML frontmatter
-├── commands/          7 slash commands
+├── commands/          6 slash commands
 ├── instructions/      5 rule files, loaded through opencode.jsonc
 ├── skills/            9 skills, one directory each, installed by the skills.sh CLI
 ├── plugins/           15 Git submodules, one per plugin
@@ -103,7 +103,7 @@ There is no `package.json` at the root. CI runs `check.mjs`, every plugin test, 
 - `install.mjs` does not install skills: the skills.sh CLI copies into `~/.agents/skills/`, which OpenCode reads. A local edit reaches your machine only after `git push` and `npx skills update`.
 - `install.mjs` prints `./plugins/<name>` as the config value, because it creates symlinks inside the config directory. `opencode.example.jsonc` lists the npm package names instead. Both forms work; do not mix them.
 - `opencode.example.jsonc` and `install.mjs` each list three instruction files: the config loads `git-workflow.md`, the installer prints `measuring.md`, and the rest match. Load `atlassian-mcp.md` only when that MCP server is configured.
-- Two commands name an `agent` that does not exist here: `maintain-readme.md` uses `tools/doc`, `dream.md` uses `plan`. They fall back to the default agent.
+- One command names an `agent`, `/ultrawork` uses `orchestrator`, which ships in the same package. Every other command runs under the session agent and model.
 - `plugins/opencode-hashline-edit/dist/` is build output committed in the submodule. Do not edit it; rebuild it with `npx tsc`.
 - OpenCode v2 runs no language server: it drops the `lsp` config key and exposes no `lsp_*` tool. `plugins/opencode-lsp/` supplies PHP, Twig, Python, Rust and Go diagnostics plus PHP definition, references and hover.
 - `check.mjs` skips `agents/README.md`, because a README is not an agent. Each folder has a `README.md` with its install step.

@@ -28,7 +28,7 @@ edits that file for you.
 | Folder | Package | Version | What it does |
 | --- | --- | --- | --- |
 | `opencode-plain-style` | `@vasilvestre/opencode-plain-style` | 1.3.3 | Injects a plain-language rulebook into every system prompt |
-| `opencode-dream-memory` | `@vasilvestre/opencode-dream-memory` | 0.5.3 | Injects memory that survives compaction |
+| `opencode-dream-memory` | `@vasilvestre/opencode-dream-memory` | 0.6.0 | Injects memory that survives compaction |
 | `opencode-comment-checker` | `@vasilvestre/opencode-comment-checker` | 1.0.3 | Flags comments that add nothing after an edit |
 | `opencode-hashline-edit` | `@vasilvestre/opencode-hashline-edit` | 1.3.0 | `LINE#ID` anchors that reject stale edits |
 | `opencode-tool-guard` | `@vasilvestre/opencode-tool-guard` | 1.0.3 | Escalates a dangerous shell command from allow to ask |
@@ -41,7 +41,7 @@ edits that file for you.
 | `opencode-shell-guard` | `@vasilvestre/opencode-shell-guard` | 1.4.0 | Rewrites `grep` to `rg`, refuses `sed -i` and a plain shell read, moves `cd` to the cwd, stops a repeated command |
 | `opencode-mcp-lazy` | `@vasilvestre/opencode-mcp-lazy` | 1.0.6 | Keeps heavy MCP servers disconnected until the model asks for one |
 | `opencode-awf` | `@vasilvestre/opencode-awf` | 0.2.2 | Runs installed AWF workflows in a dedicated worker subagent, generates skills from them and records uncaught work as proposals |
-| `opencode-agents` | `@vasilvestre/opencode-agents` | 0.1.0 | OpenCode v2 plugin that registers a set of Markdown agents and slash commands without the harness |
+| `opencode-agents` | `@vasilvestre/opencode-agents` | 0.2.0 | OpenCode v2 plugin that registers a set of Markdown agents and slash commands without the harness |
 
 The default installer excludes `opencode-background-resumer` and `opencode-agents`. OpenCode v2.4+ delivers background results natively; choose `opencode-background-resumer` with `--interactive` only on older versions. `opencode-agents` is published on npm and registers the root agents and commands as one standalone plugin; choose it with `--interactive` instead of copying files.
 
