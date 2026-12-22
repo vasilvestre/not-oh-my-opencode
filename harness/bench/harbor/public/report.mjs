@@ -165,7 +165,14 @@ const record = {
   commit,
   runs: manifests.map((m, i) => m?.runId ?? path.basename(roots[i])),
   suite: manifests.find(Boolean)?.suite ?? null,
-  subset: manifests.find(Boolean)?.subset ?? null,
+  // A run on part of the tasks is its own series: the leaderboard groups by
+  // subset, so the task set goes into it.
+  subset: (() => {
+    const m = manifests.find(Boolean)
+    if (!m) return null
+    return m.taskSet ? `${m.subset} (${m.taskSet.name})` : m.subset
+  })(),
+  taskSet: manifests.find(Boolean)?.taskSet ?? null,
   model: manifests.find(Boolean)?.model ?? null,
   opencodeVersion: manifests.find(Boolean)?.opencodeVersion ?? null,
   baseline,

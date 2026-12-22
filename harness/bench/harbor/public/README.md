@@ -91,6 +91,10 @@ The report opens with a **scoreboard**: one row per arm, ranked by score. The sc
 
 `run.mjs … --model provider/model` runs any subset on another model than `suites.json`'s, for example a free one. The run keeps its own copy of each job under `<run-dir>/configs/`, with that model for the agent and for the AWF worker in the routing instruction, and `run.json` records it. A resumed run keeps its model and refuses another. Reports and the leaderboard show the model, so each model forms its own series. A weaker model also leaves more room for the harness to raise the pass rate. Recalibrate first: the frozen list was picked for the default model.
 
+## Part of the tasks
+
+`run.mjs … --tasks ablation` runs a subset on the suite's 10 short tasks instead of the whole frozen list, and `--tasks a,b,c` on the tasks named. It costs a fraction of a full run and suits what converges with few tasks: cost and tokens per solve, agent time, AWF's overhead, a weak model. A pass-rate verdict needs the whole frozen list. `run.json` records the task set, a resumed run refuses another one, and reports file the run as its own series, for example `main (ablation)`, so the leaderboard never ranks it with full runs.
+
 ## Finding the lightest harness that keeps the score
 
 Two tools find which instructions, skills and plugins earn their place.

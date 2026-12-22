@@ -226,6 +226,14 @@ assert.match(board, /## tb21 \/ main/)
 assert.match(board, /\| 1 \| `m` \| harness-awf \| \*\*75\.0%\*\*/)
 assert.match(board, /\| 2 \| `m` \| bare \| \*\*42\.9%\*\*/)
 
+// A run on part of the tasks is filed as its own series.
+const runJson = path.join(root, 'run.json')
+const manifest = JSON.parse(fs.readFileSync(runJson, 'utf8'))
+fs.writeFileSync(runJson, JSON.stringify({ ...manifest, taskSet: { name: 'ablation', tasks: ['a', 'b'] } }))
+const partial = JSON.parse(execFileSync(process.execPath, [path.join(HERE, 'report.mjs'), root, '--json'], { encoding: 'utf8' }))
+assert.equal(partial.subset, 'main (ablation)')
+fs.writeFileSync(runJson, JSON.stringify(manifest))
+
 // effects.mjs on a synthetic 2^(7-3) run: only `plain` changes anything, it
 // adds 1 000 raw input tokens per trial; every trial passes.
 const fact = fs.mkdtempSync(path.join(os.tmpdir(), 'public-factorial-'))
