@@ -88,6 +88,21 @@ for (const [task, bare, awf] of plan) {
 // an image pull failure without reward must not count at all.
 trial('bare-s3', 'a__p', { arm: 'bare', task: 'a', reward: 1, exception: 'ApiRateLimitError' })
 trial('bare-s3', 'b__i', { arm: 'bare', task: 'b', reward: null, exception: 'EnvironmentStartError' })
+// Harbor wraps provider and setup failures in NonZeroAgentExitCodeError. The
+// cause is read from the exception message or OpenCode's error events only:
+// a tool's own output mentioning 502 stays an agent error.
+const headers = trial('bare-s3', 'c__h', { arm: 'bare', task: 'c', reward: 0, exception: 'NonZeroAgentExitCodeError' })
+fs.writeFileSync(
+  path.join(headers, 'agent', 'opencode-v2.txt'),
+  `${JSON.stringify({ type: 'tool', output: 'HTTP/1.1 502 Bad Gateway' })}\n${JSON.stringify({ type: 'error', error: { message: 'provider.transport: Timed out waiting for response headers' } })}\n`,
+)
+const nvm = trial('bare-s3', 'a__n', { arm: 'bare', task: 'a', reward: 0, exception: 'NonZeroAgentExitCodeError' })
+const nvmResult = JSON.parse(fs.readFileSync(path.join(nvm, 'result.json'), 'utf8'))
+nvmResult.exception_info.exception_message = "nvm install 22 failed: Version '22' not found - try nvm ls-remote"
+fs.writeFileSync(path.join(nvm, 'result.json'), JSON.stringify(nvmResult))
+const toolOnly = trial('bare-s3', 'b__x', { arm: 'bare', task: 'b', reward: 0, exception: 'NonZeroAgentExitCodeError' })
+fs.writeFileSync(path.join(toolOnly, 'agent', 'opencode-v2.txt'), `${JSON.stringify({ type: 'tool', output: '502 Bad Gateway from upstream' })}\n`)
+
 // An agent timeout is a failure unless the verifier still passes it.
 trial('harness-awf-s3', 'c__t', { arm: 'harness-awf', task: 'c', reward: 1, exception: 'AgentTimeoutError', input: 2000, cache: 1500 })
 trial('harness-awf-s3', 'b__t', { arm: 'harness-awf', task: 'b', reward: 0, exception: 'AgentTimeoutError', input: 2000, cache: 1500 })
@@ -99,12 +114,15 @@ fs.writeFileSync(
 )
 
 const trials = findTrials([root]).map(parseTrial)
-assert.equal(trials.length, 16, 'job directories are not trials')
+assert.equal(trials.length, 19, 'job directories are not trials')
 const outcome = (name) => trials.find((t) => t.dir.endsWith(name)).outcome
 assert.equal(outcome('a__p'), 'provider')
 assert.equal(outcome('b__i'), 'infra')
 assert.equal(outcome('c__t'), 'pass')
 assert.equal(outcome('b__t'), 'timeout')
+assert.equal(outcome('c__h'), 'provider', 'a provider timeout wrapped in NonZeroAgentExitCodeError')
+assert.equal(outcome('a__n'), 'infra', 'a Node install failure before the agent starts')
+assert.equal(outcome('b__x'), 'agent-error', 'a 502 in tool output is the task, not the provider')
 const t0 = trials.find((t) => t.dir.endsWith('a__h0'))
 assert.equal(t0.arm, 'harness-awf')
 assert.equal(t0.task, 'a')
@@ -167,9 +185,9 @@ assert.deepEqual(JSON.parse(fs.readFileSync(suites, 'utf8')).suites.s.frozen, []
 const json = JSON.parse(execFileSync(process.execPath, [path.join(HERE, 'report.mjs'), root, '--json', '--price', 'in=1,cache=0.1,out=2'], { encoding: 'utf8' }))
 assert.equal(json.baseline, 'bare')
 assert.equal(json.harness['0.2.6'].commit, 'f0102b3')
-assert.equal(json.summary.bare.scored, 6)
-assert.equal(json.summary.bare.outcomes.provider, 1)
-assert.equal(json.summary.bare.outcomes.infra, 1)
+assert.equal(json.summary.bare.scored, 7)
+assert.equal(json.summary.bare.outcomes.provider, 2)
+assert.equal(json.summary.bare.outcomes.infra, 2)
 assert.equal(json.summary['harness-awf'].passes, 6)
 // Prices in=1, cache=0.1, out=2 $/Mtok. bare trial: 1000 raw + 100 out = 0.0012 $.
 // harness-awf trial: 2000 raw + 1500 cache + 200 out = 0.00255 $; the timeout
@@ -199,14 +217,14 @@ assert.match(md, /## Fixed prompt cost/)
 assert.match(md, /\| shell-guard \/ shell \/ block \/ repeat \| 0\.75 \|/)
 assert.match(md, /\| 1 \| `m` \| harness-awf \| \*\*75%\*\*/)
 assert.match(md, /## Paired against `bare`/)
-assert.match(md, /\| a \| 1\/2 \(\+1 dropped\)/)
+assert.match(md, /\| a \| 1\/2 \(\+2 dropped\)/)
 
 const history = path.join(root, 'history.jsonl')
 fs.writeFileSync(history, `${JSON.stringify({ ...json, model: 'm', suite: 'tb21', subset: 'main' })}\n`)
 const board = execFileSync(process.execPath, [path.join(HERE, 'leaderboard.mjs'), '--history', history], { encoding: 'utf8' })
 assert.match(board, /## tb21 \/ main/)
 assert.match(board, /\| 1 \| `m` \| harness-awf \| \*\*75\.0%\*\*/)
-assert.match(board, /\| 2 \| `m` \| bare \| \*\*50\.0%\*\*/)
+assert.match(board, /\| 2 \| `m` \| bare \| \*\*42\.9%\*\*/)
 
 // effects.mjs on a synthetic 2^(7-3) run: only `plain` changes anything, it
 // adds 1 000 raw input tokens per trial; every trial passes.
