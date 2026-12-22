@@ -45,7 +45,7 @@ Each public task brings its own image. The harness arms mount the harness from t
 | `/opt/opencode-dots` | `/opt/opencode-dots` |
 | `/opt/harness-bin` (`awf`, `rtk`, `rg`, `gh`) | `/usr/local/sbin` |
 
-`/usr/local/sbin` is on root's `PATH` and empty in the task images, so the tools arrive without changing the task's environment. `check-images.sh` verifies this for every task, and that the tools run against each image's libc. Image mounts (`--mount type=image` with `image-subpath`) need a recent Docker Engine and Compose; `check-images.sh` fails early on a host without them.
+`/usr/local/sbin` is on root's `PATH` and empty in the task images, so the tools arrive without changing the task's environment. `check-images.sh` verifies this for every task, that the tools run against each image's libc, and that an AWF agent step passes through the `opencode` shim on the Node version Harbor installs there. Image mounts (`--mount type=image` with `image-subpath`) need a recent Docker Engine and Compose; `check-images.sh` fails early on a host without them.
 
 ## The protocol
 
@@ -84,6 +84,7 @@ The report opens with a **scoreboard**: one row per arm, ranked by score. The sc
 - **Pass rate** counts scored trials: passes, failures, agent timeouts and agent errors. A timed-out trial still passes when the verifier accepts its state.
 - **Provider** failures (rate limits, overload, network) and **infrastructure** failures (image pull, container start) are dropped from every rate whatever their reward, and counted per arm. Harbor wraps some of them in `NonZeroAgentExitCodeError`: a proxy answering 502, a provider that never sends response headers (`provider.transport`), a Node install that fails before the agent starts. The report reads the exception message and OpenCode's own error events, never tool output, and counts those as provider or infrastructure failures too. An arm that sends more requests may hit more rate limits: watch that column.
 - **Pass rate change** pairs each arm with `bare` task by task, so every task weighs the same. The 95% interval resamples tasks, then trials inside each task. An interval that crosses 0 is not a measured difference.
+- **AWF** shows in how many trials the workflow started and in how many at least one agent step completed. A trial with a start and no completed step was solved by the parent agent and does not measure AWF.
 - **Input tokens** include cache reads, from every session in the trial's `opencode.db`: the parent and the AWF worker. **Input per pass** is the total input divided by the passes: what one solved task costs.
 - **Cost** needs `--price`. Cache reads are priced apart because they are most of the input.
 
@@ -139,6 +140,7 @@ With 15 frozen tasks and 5 samples per arm, each arm has 75 trials. A pass-rate 
 | `make-jobs.mjs` | Writes `jobs/*.json` for smoke (every arm on the newest version), calibrate (`bare`), main (`bare`, then `harness` and `harness-awf` per version) and ablation; `--check` fails on drift |
 | `jobs/` | Generated Harbor job files, one per suite, subset and arm |
 | `check-images.sh` | Checks the bundle mount and validates the bench workflows in every task image, no model call |
+| `check-shim.mjs` | Runs the AWF `opencode` shim against a fake broker, inside a task image |
 | `run.mjs` | Runs a subset with interleaved arms |
 | `calibrate.mjs` | Picks the frozen subset from a calibration run |
 | `report.mjs` | Scoreboard, verdict, cost drivers, skills loaded, plugin activity; `--record` appends to the history |

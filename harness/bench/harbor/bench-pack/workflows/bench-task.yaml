@@ -4,8 +4,10 @@
 # the machine state, and a failed review sends the worker back at most twice.
 # A marker file taken before the first pass lets the reviewer list every file
 # the work touched, inside or outside the working directory.
+# A failed work pass fails the workflow: reviewing work that never ran would
+# end in a success that hides it.
 name: bench-task
-version: "1.0.0"
+version: "1.1.0"
 inputs:
   - name: dir
     type: string
@@ -57,7 +59,7 @@ states:
     dir: "{{.inputs.dir}}"
     timeout: 3000
     on_success: changes
-    on_failure: changes
+    on_failure: error
 
   changes:
     type: step
