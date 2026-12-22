@@ -51,6 +51,10 @@ mkdir -p "$CTX/harness" "$CTX/plugins" "$CTX/skills" "$CTX/vendor/awf-pack" "$CT
 
 printf 'staging harness\n'
 rsync -a \
+  "$REPO_ROOT/harness/instructions" \
+  "$REPO_ROOT/harness/skills" \
+  "$CTX/harness/"
+rsync -a \
   "$REPO_ROOT/harness/package.json" \
   "$REPO_ROOT/harness/index.js" \
   "$REPO_ROOT/harness/README.md" \

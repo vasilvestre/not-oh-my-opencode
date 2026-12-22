@@ -1,7 +1,7 @@
 {
   "name": "@vasilvestre/opencode-harness",
-  "version": "0.2.6",
-  "description": "One OpenCode plugin that loads the thirteen vasilvestre OpenCode plugins, with per-plugin options and a disable list.",
+  "version": "0.3.0",
+  "description": "One OpenCode plugin that loads the fourteen vasilvestre OpenCode plugins, the agents, commands, session instructions and skills, with per-plugin options and a disable list.",
   "license": "MIT",
   "author": {
     "name": "vasilvestre",
@@ -14,6 +14,8 @@
   },
   "files": [
     "index.js",
+    "instructions",
+    "skills",
     "README.md"
   ],
   "engines": {
@@ -24,6 +26,7 @@
   },
   "dependencies": {
     "@vasilvestre/opencode-agent-presets": "^0.1.2",
+    "@vasilvestre/opencode-agents": "^0.2.0",
     "@vasilvestre/opencode-awf": "^0.2.2",
     "@vasilvestre/opencode-comment-checker": "^1.0.3",
     "@vasilvestre/opencode-dream-memory": "^0.5.3",

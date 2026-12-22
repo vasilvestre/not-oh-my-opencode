@@ -1,21 +1,30 @@
-// One OpenCode v2 plugin that loads the thirteen vasilvestre plugins.
+// One OpenCode v2 plugin that loads the fourteen vasilvestre plugins and the
+// bundle's own instructions and skills.
 //
 // Each child stays a separate npm package with its own release. The harness
 // only mounts them with options, so a user config lists one package instead of
-// thirteen.
+// fourteen. It owns the files that have no package of their own: the session
+// instructions and the skills.
 //
 // Options (in opencode.jsonc):
 //   { "package": "@vasilvestre/opencode-harness",
 //     "options": {
 //       "log": true,
 //       "disabled": ["lsp-suggest"],
-//       "plugins": { "mcp-lazy": { "defer": "all" } }
+//       "plugins": { "mcp-lazy": { "defer": "all" } },
+//       "instructions": ["workspace-hygiene", "git-workflow"],
+//       "skills": false
 //     } }
 //
 // background-resumer is not mounted: OpenCode v2.4+ delivers background results
 // natively, and the package is deprecated.
 
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
 import agentPresets from '@vasilvestre/opencode-agent-presets'
+import agents from '@vasilvestre/opencode-agents'
 import awf from '@vasilvestre/opencode-awf'
 import commentChecker from '@vasilvestre/opencode-comment-checker'
 import dreamMemory from '@vasilvestre/opencode-dream-memory'
@@ -33,6 +42,7 @@ import toolGuard from '@vasilvestre/opencode-tool-guard'
 // Keys are the names used in `disabled` and `plugins` options.
 export const registry = {
   'agent-presets': agentPresets,
+  agents,
   awf,
   'comment-checker': commentChecker,
   'dream-memory': dreamMemory,
@@ -86,9 +96,106 @@ export async function setupPlugins(plugins, ctx) {
   log('setup', { enabled: enabled.length, disabled: [...disabled] })
 }
 
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+export const INSTRUCTIONS_DIR = path.join(HERE, 'instructions')
+export const SKILLS_DIR = path.join(HERE, 'skills')
+
+// The installer prints these three. git-workflow and atlassian-mcp apply only
+// to some projects, so they stay opt-in through the instructions option.
+export const DEFAULT_INSTRUCTIONS = ['workspace-hygiene', 'tool-routing', 'measuring']
+
+function instructionTexts(selection = true) {
+  if (selection === false) return []
+  const names = Array.isArray(selection) ? selection : DEFAULT_INSTRUCTIONS
+  const texts = []
+  for (const name of names) {
+    const id = String(name).replace(/\.md$/, '')
+    try {
+      texts.push(fs.readFileSync(path.join(INSTRUCTIONS_DIR, `${id}.md`), 'utf8'))
+    } catch (error) {
+      console.warn(`opencode-harness: instruction ${id} skipped: ${error?.message ?? error}`)
+    }
+  }
+  return texts
+}
+
+function parseSkill(text) {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text)
+  const data = {}
+  for (const line of (match?.[1] ?? '').split(/\r?\n/)) {
+    const m = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line)
+    if (!m) continue
+    const value = m[2].trim()
+    if (value.startsWith('"') && value.endsWith('"')) {
+      try {
+        data[m[1]] = JSON.parse(value)
+        continue
+      } catch {
+        // fall through to the plain strip
+      }
+    }
+    data[m[1]] = value.startsWith('"') && value.endsWith('"') ? value.slice(1, -1) : value
+  }
+  return { data, body: (match ? text.slice(match[0].length) : text).trimStart() }
+}
+
+export function loadSkills(selection = true) {
+  if (selection === false) return []
+  const wanted = Array.isArray(selection) ? new Set(selection) : null
+  const out = []
+  const entries = fs.readdirSync(SKILLS_DIR, { withFileTypes: true }).filter((e) => e.isDirectory())
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    if (wanted && !wanted.has(entry.name)) continue
+    const file = path.join(SKILLS_DIR, entry.name, 'SKILL.md')
+    let text
+    try {
+      text = fs.readFileSync(file, 'utf8')
+    } catch {
+      continue
+    }
+    const { data, body } = parseSkill(text)
+    out.push({
+      id: entry.name,
+      name: data.name || entry.name,
+      description: data.description,
+      path: file,
+      content: body,
+    })
+  }
+  return out
+}
+
+export async function setupInstructions(ctx, selection = true) {
+  const texts = instructionTexts(selection)
+  if (texts.length === 0 || typeof ctx?.session?.hook !== 'function') return 0
+  await ctx.session.hook('context', (event) => {
+    if (!Array.isArray(event?.system)) return
+    for (const text of texts) event.system.push({ type: 'text', text })
+  })
+  return texts.length
+}
+
+export async function setupSkills(ctx, selection = true) {
+  const skills = loadSkills(selection)
+  if (skills.length === 0 || typeof ctx?.skill?.transform !== 'function') return 0
+  let added = 0
+  await ctx.skill.transform((editor) => {
+    const existing = new Set(editor.list().map((skill) => skill.id))
+    for (const skill of skills) {
+      if (existing.has(skill.id)) continue
+      editor.add(skill)
+      added += 1
+    }
+  })
+  return added
+}
+
 export default {
   id: 'vasilvestre.opencode-harness',
   async setup(ctx) {
     await setupPlugins(registry, ctx)
+    const options = ctx.options ?? {}
+    await setupInstructions(ctx, options.instructions)
+    await setupSkills(ctx, options.skills)
   },
 }

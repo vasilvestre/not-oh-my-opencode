@@ -1,9 +1,10 @@
 # @vasilvestre/opencode-harness
 
-One OpenCode v2 plugin that mounts the thirteen `vasilvestre/opencode-*` plugins.
+One OpenCode v2 plugin that mounts the fourteen `vasilvestre/opencode-*` plugins and registers the bundled agents, commands, instructions and skills.
 Each plugin stays its own npm package and keeps its own release; the harness
 gives you one entry in `opencode.jsonc`, one place to configure options, and
-one list to disable what you do not want.
+one list to disable what you do not want. Nothing is copied into your config
+directory.
 
 `background-resumer` is not mounted. OpenCode v2.4+ delivers background results
 natively, so the package is deprecated.
@@ -33,6 +34,8 @@ same hooks twice.
 | `disabled` | string array | Names of plugins to skip, see the table below |
 | `plugins` | object | Per-plugin options, keyed by the same names |
 | `log` | boolean or path | Passed to every plugin that does not set its own `log` |
+| `instructions` | boolean or string array | `true` or absent loads the three default rule files; an array selects ids; `false` skips them |
+| `skills` | boolean or string array | `true` or absent registers every bundled skill; an array selects ids; `false` skips them |
 
 ```json
 {
@@ -55,6 +58,7 @@ still load.
 
 | Name | Package | Main options |
 | --- | --- | --- |
+| `agents` | `@vasilvestre/opencode-agents` | `agents`, `commands` |
 | `plain-style` | `@vasilvestre/opencode-plain-style` | `agentTools` |
 | `dream-memory` | `@vasilvestre/opencode-dream-memory` | none |
 | `comment-checker` | `@vasilvestre/opencode-comment-checker` | none |
@@ -77,6 +81,25 @@ Every plugin accepts `log` through the shared kit. Setting `log` on the harness
 applies it to all of them unless a plugin entry sets its own.
 
 Each plugin README documents its own options.
+
+## Agents, commands, instructions and skills
+
+`agents` mounts `@vasilvestre/opencode-agents`, which registers 12 agents and 6 slash commands from its own Markdown files. Do not copy agent or command files into your config directory at the same time: loading both copies registers them twice.
+
+The harness ships copies of the root `instructions/` and `skills/` folders.
+
+- **Instructions**: `true` or absent adds the three default rule files, `workspace-hygiene`, `tool-routing` and `measuring`, to every session through the `context` hook. Pass an array of ids to choose your own set, for example `["workspace-hygiene", "tool-routing", "measuring", "git-workflow"]`. Pass `false` to add none.
+- **Skills**: `true` or absent registers the 9 skills in `skills/`. A skill whose id already exists is left alone, so a copy installed by skills.sh wins and never duplicates. Pass `false` or an array of ids to narrow the set.
+
+```json
+{
+  "package": "@vasilvestre/opencode-harness",
+  "options": {
+    "instructions": ["workspace-hygiene", "tool-routing", "measuring", "git-workflow"],
+    "skills": ["debugging", "git-master"]
+  }
+}
+```
 
 ## Conflicts to know about
 

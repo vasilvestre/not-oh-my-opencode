@@ -110,10 +110,11 @@ The table above lists every package, including `opencode-hashline-edit` and
 `opencode-lsp-suggest`, and the options each one takes. `opencode-background-resumer`
 is deprecated on OpenCode v2.4 or later.
 
-### Or load all thirteen with the harness
+### Or load all fourteen with the harness
 
-One package mounts the thirteen current plugins, with a disable list and
-per-plugin options:
+One package mounts the fourteen current plugins, with a disable list and
+per-plugin options. It also registers the agents, commands, instructions and
+skills, so nothing is copied into your config directory:
 
 ```sh
 opencode plugin add @vasilvestre/opencode-harness

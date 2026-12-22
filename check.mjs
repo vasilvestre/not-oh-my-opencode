@@ -223,6 +223,48 @@ for (const [dir, names] of [
   }
 }
 
+// The harness ships byte-for-byte copies of the root instructions and skills
+// so one package carries the whole bundle. Drift serves two different prompts.
+const rootInstructionNames = fs
+  .readdirSync(path.join(ROOT, 'instructions'))
+  .filter((f) => f.endsWith('.md') && f !== 'README.md')
+  .sort()
+const harnessInstructionNames = fs.readdirSync(path.join(ROOT, 'harness/instructions')).sort()
+assert.deepEqual(
+  harnessInstructionNames,
+  rootInstructionNames,
+  'harness/instructions has a different file list',
+)
+for (const name of rootInstructionNames) {
+  assert.equal(
+    fs.readFileSync(path.join(ROOT, 'harness/instructions', name), 'utf8'),
+    fs.readFileSync(path.join(ROOT, 'instructions', name), 'utf8'),
+    `harness/instructions/${name} differs from instructions/${name}`,
+  )
+}
+
+function filesUnder(base) {
+  return fs.readdirSync(base, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(base, entry.name)
+    return entry.isDirectory() ? filesUnder(full) : [full]
+  })
+}
+const harnessSkillFiles = filesUnder(path.join(ROOT, 'harness/skills'))
+  .map((f) => path.relative(path.join(ROOT, 'harness/skills'), f))
+  .sort()
+const rootSkillFiles = skillNames
+  .flatMap((name) => walk(path.join('skills', name)))
+  .map((f) => f.slice('skills/'.length))
+  .sort()
+assert.deepEqual(harnessSkillFiles, rootSkillFiles, 'harness/skills has a different file list')
+for (const file of rootSkillFiles) {
+  assert.equal(
+    fs.readFileSync(path.join(ROOT, 'harness/skills', file), 'utf8'),
+    fs.readFileSync(path.join(ROOT, 'skills', file), 'utf8'),
+    `harness/skills/${file} differs from skills/${file}`,
+  )
+}
+
 console.log(
   `check: ${files.length} files clean, ${agents.length} agents described, ${skillNames.length} skills valid, ${pluginRows.length} plugins documented`,
 )

@@ -40,7 +40,7 @@ COPY harness/package.json /opt/opencode-harness/package.json
 RUN cd /opt/opencode-harness \
  && npm install --omit=dev --no-package-lock --no-audit --no-fund \
  && npm cache clean --force
-COPY harness/index.js harness/README.md /opt/opencode-harness/
+COPY harness/index.js harness/README.md harness/instructions harness/skills /opt/opencode-harness/
 COPY plugins/ /tmp/local-plugins/
 RUN set -eu; \
     for dir in /tmp/local-plugins/opencode-*; do \
