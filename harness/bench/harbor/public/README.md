@@ -87,6 +87,35 @@ The report opens with a **scoreboard**: one row per arm, ranked by score. The sc
 - **Input tokens** include cache reads, from every session in the trial's `opencode.db`: the parent and the AWF worker. **Input per pass** is the total input divided by the passes: what one solved task costs.
 - **Cost** needs `--price`. Cache reads are priced apart because they are most of the input.
 
+## Another model
+
+`run.mjs … --model provider/model` runs any subset on another model than `suites.json`'s, for example a free one. The run keeps its own copy of each job under `<run-dir>/configs/`, with that model for the agent and for the AWF worker in the routing instruction, and `run.json` records it. A resumed run keeps its model and refuses another. Reports and the leaderboard show the model, so each model forms its own series. A weaker model also leaves more room for the harness to raise the pass rate. Recalibrate first: the frozen list was picked for the default model.
+
+## Finding the lightest harness that keeps the score
+
+Two tools find which instructions, skills and plugins earn their place.
+
+**Skills loaded.** The report counts, per arm, which skills the agent loaded, in what share of trials, and how often those trials passed. A skill's description sits in every request (about 60 tokens); its body enters the context only when the agent loads it (up to several thousand tokens). A skill never loaded costs its description for nothing; one loaded often on tasks it does not help costs its whole body. It needs no extra run: it reads the trials already there.
+
+**The factorial subset.** Instructions cost their full text in every request, so the question there is whether to keep them. `factorial` runs 16 configurations of the newest harness version on the `ablation` tasks, each switching on or off seven parts in a 2^(7-3) fractional factorial design:
+
+| Switch | What it turns on or off |
+| --- | --- |
+| `plain` | the plain-style plugin |
+| `hygiene`, `routing`, `measuring` | each default instruction |
+| `hint` | shell-guard's read and edit hint |
+| `skills` | the harness's skills |
+| `agents` | the agents plugin and its subagents |
+
+Each switch is on in 8 configurations and off in the other 8, with the other switches balanced across both halves, and no switch's effect is confounded with another switch or with a two-switch interaction (resolution IV). Sixteen runs thus measure all seven effects at once, where one-at-a-time ablation would need more runs for less precision. AWF stays off in every configuration, and Harbor injects no skill: the harness installs its own, so the factorial needs harness 0.3.0 or later.
+
+```bash
+node harness/bench/harbor/public/run.mjs tb21-hard factorial --run-id tb21-hard-factorial-1
+node harness/bench/harbor/public/effects.mjs harness/bench/harbor/jobs/public/tb21-hard-factorial-1 --price in=<usd>,cache=<usd>,out=<usd>
+```
+
+`effects.mjs` reports, per switch, what turning it on adds to the first request, its ratio on input and cost per trial, and its change in pass rate, each with a 95% interval from resampling tasks, then trials. A switch that costs more with no score gain is a candidate to drop. Costs show with these sizes; only large score effects do, so check the lighter configuration on the frozen list with `main` before adopting it. `factorialSamples` in `suites.json` sets the samples per configuration (2 by default); with 10 short tasks that is 320 trials, about 100M tokens.
+
 ## Sizes that can show a difference
 
 With 15 frozen tasks and 5 samples per arm, each arm has 75 trials. A pass-rate interval is then about ±11 points wide, and the paired interval somewhat narrower because the same tasks run on both arms. A harness gain smaller than about 10 points needs more tasks or more samples. Token ratios converge much faster than pass rates.
@@ -108,7 +137,8 @@ With 15 frozen tasks and 5 samples per arm, each arm has 75 trials. A pass-rate 
 | `check-images.sh` | Checks the bundle mount and validates the bench workflows in every task image, no model call |
 | `run.mjs` | Runs a subset with interleaved arms |
 | `calibrate.mjs` | Picks the frozen subset from a calibration run |
-| `report.mjs` | Scoreboard, quality, cost and paired comparison; `--record` appends to the history |
+| `report.mjs` | Scoreboard, verdict, cost drivers, skills loaded, plugin activity; `--record` appends to the history |
+| `effects.mjs` | Each harness switch's effect from a factorial run |
 | `leaderboard.mjs` | Ranks every recorded run and arm from the history |
 | `lib.mjs` | Trial parsing and statistics |
 | `selftest.mjs` | Checks the tooling on synthetic trials |

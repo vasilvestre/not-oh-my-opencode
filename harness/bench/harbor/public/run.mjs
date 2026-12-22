@@ -4,7 +4,11 @@
 // instead of landing on one of them.
 //
 // Usage:
-//   node harness/bench/harbor/public/run.mjs <suite> <subset> [--samples N] [--arms a,b] [--seed S] [--run-id ID] [--model provider/model] [--job-concurrency N] [--print]
+//   node harness/bench/harbor/public/run.mjs <suite> <subset> [--samples N] [--arms a,b] [--seed S] [--run-id ID] [--model provider/model] [--print]
+//
+// --model runs the subset on another model than suites.json's, for example a
+// free one. The run gets its own copy of each job with that model, under
+// <run-dir>/configs/, and run.json records it; a resumed run keeps it.
 //
 // Every job lands in harness/bench/harbor/jobs/public/<run-id>/<arm>-s<N>.
 // --print lists the commands without running them. Run from the repository
@@ -30,8 +34,8 @@ if (jobConcurrencyFlag !== undefined && !/^[1-9]\d*$/.test(jobConcurrencyFlag)) 
 }
 const [suiteName, subset] = args.filter((a, i) => !a.startsWith('--') && !args[i - 1]?.startsWith('--'))
 const suite = spec.suites[suiteName]
-if (!suite || !['smoke', 'calibrate', 'main', 'ablation'].includes(subset)) {
-  console.error('usage: run.mjs <suite> <smoke|calibrate|main|ablation> [--samples N] [--arms a,b] [--seed S] [--run-id ID] [--print]')
+if (!suite || !['smoke', 'calibrate', 'main', 'ablation', 'factorial'].includes(subset)) {
+  console.error('usage: run.mjs <suite> <smoke|calibrate|main|ablation|factorial> [--samples N] [--arms a,b] [--seed S] [--run-id ID] [--model provider/model] [--print]')
   process.exit(2)
 }
 
@@ -46,8 +50,21 @@ if (arms.length === 0) {
 }
 
 const defaultSamples =
-  subset === 'calibrate' ? suite.calibrationSamples : subset === 'main' ? suite.samples : subset === 'ablation' ? (suite.ablationSamples ?? suite.samples) : 1
+  subset === 'calibrate'
+    ? suite.calibrationSamples
+    : subset === 'main'
+      ? suite.samples
+      : subset === 'ablation'
+        ? (suite.ablationSamples ?? suite.samples)
+        : subset === 'factorial'
+          ? (suite.factorialSamples ?? 2)
+          : 1
 const samples = Number(flag('--samples') ?? defaultSamples)
+const modelOverride = flag('--model')
+if (modelOverride && !/^[A-Za-z0-9][A-Za-z0-9._+-]*\/[A-Za-z0-9][A-Za-z0-9._:+/@-]*$/.test(modelOverride)) {
+  console.error(`run.mjs: --model must look like provider/model, got ${modelOverride}`)
+  process.exit(2)
+}
 const runId = flag('--run-id') ?? `${suiteName}-${subset}-${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}`
 const jobsDir = path.join('harness/bench/harbor/jobs/public', runId)
 
@@ -95,7 +112,6 @@ const requestedJobConcurrency = Math.min(
 const jobConcurrency = Math.max(1, Math.floor(requestedJobConcurrency))
 const perJobConcurrency =
   resumed?.perJobConcurrency ?? Math.max(1, Math.floor(totalConcurrency / jobConcurrency))
-const model = resumed?.model ?? flag('--model') ?? spec.model
 
 const manifest = resumed ?? {
   runId,
@@ -104,7 +120,7 @@ const manifest = resumed ?? {
   arms,
   samples,
   seed: seedUsed,
-  model,
+  model: modelOverride ?? spec.model,
   opencodeVersion: spec.opencodeVersion,
   dataset: suite.dataset,
   jobConcurrency,
@@ -113,24 +129,32 @@ const manifest = resumed ?? {
   plan,
 }
 
-// Harbor reads the model from the job config. Write a per-run copy so --model
-// can select another provider model without changing the checked-in job files.
-const configDir = path.join('/tmp/opencode/bench-jobs', runId.replace(/[^A-Za-z0-9._-]/g, '_'))
-fs.mkdirSync(configDir, { recursive: true })
-function jobConfig(step) {
-  const source = path.join(HERE, 'jobs', `${suiteName}-${subset}-${step.arm}.json`)
-  const config = JSON.parse(fs.readFileSync(source, 'utf8'))
-  config.agents[0].model_name = model
-  if (spec.providers) config.agents[0].kwargs.opencode_config.providers = spec.providers
-  const target = path.join(configDir, `${suiteName}-${subset}-${step.arm}.json`)
-  fs.writeFileSync(target, `${JSON.stringify(config, null, 2)}\n`)
-  return target
+// The job file an arm runs: the generated one, or the run's own copy with
+// the run's model. The copy also rewrites the model named in the AWF routing
+// instruction, so the workflow's worker runs on the same model.
+if (resumed && modelOverride && modelOverride !== resumed.model) {
+  console.error(`run.mjs: ${jobsDir} runs ${resumed.model}, not ${modelOverride}; start a new --run-id for another model`)
+  process.exit(2)
+}
+const runModel = manifest.model
+function configFor(arm) {
+  const generated = `harness/bench/harbor/public/jobs/${suiteName}-${subset}-${arm}.json`
+  if (runModel === spec.model) return generated
+  const job = JSON.parse(fs.readFileSync(path.join(ROOT, generated), 'utf8'))
+  for (const agent of job.agents) agent.model_name = runModel
+  if (Array.isArray(job.extra_instructions)) {
+    job.extra_instructions = job.extra_instructions.map((text) => text.split(spec.model).join(runModel))
+  }
+  const copy = path.join(jobsDir, 'configs', `${arm}.json`)
+  fs.mkdirSync(path.join(ROOT, path.dirname(copy)), { recursive: true })
+  fs.writeFileSync(path.join(ROOT, copy), `${JSON.stringify(job, null, 2)}\n`)
+  return copy
 }
 
 if (args.includes('--print')) {
   for (const step of plan) {
     console.log(
-      `harness/bench/harbor/run-harbor.sh run -c ${jobConfig(step)} -o ${jobsDir} --job-name ${step.arm}-s${step.sample} --n-concurrent ${perJobConcurrency}`,
+      `harness/bench/harbor/run-harbor.sh run -c ${runModel === spec.model ? `harness/bench/harbor/public/jobs/${suiteName}-${subset}-${step.arm}.json` : `${jobsDir}/configs/${step.arm}.json`} -o ${jobsDir} --job-name ${step.arm}-s${step.sample} --n-concurrent ${perJobConcurrency}`,
     )
   }
   process.exit(0)
@@ -165,15 +189,9 @@ function harnessVersions() {
   return out
 }
 
-const requiredEnv = [
-  ...new Set([...JSON.stringify(spec.providers ?? {}).matchAll(/\{env:([A-Z0-9_]+)\}/g)].map((match) => match[1])),
-]
-if (!requiredEnv.length) requiredEnv.push('OPENCODE_API_KEY')
-for (const name of requiredEnv) {
-  if (!process.env[name]) {
-    console.error(`run.mjs: set ${name} first`)
-    process.exit(2)
-  }
+if (!process.env.OPENCODE_API_KEY) {
+  console.error('run.mjs: set OPENCODE_API_KEY first')
+  process.exit(2)
 }
 
 try {
@@ -218,17 +236,7 @@ async function worker() {
     await new Promise((resolve) => {
       const child = spawn(
         path.join(ROOT, 'harness/bench/harbor/run-harbor.sh'),
-        [
-          'run',
-          '-c',
-          jobConfig(step),
-          '-o',
-          jobsDir,
-          '--job-name',
-          jobName,
-          '--n-concurrent',
-          String(perJobConcurrency),
-        ],
+        ['run', '-c', configFor(step.arm), '-o', jobsDir, '--job-name', jobName, '--n-concurrent', String(perJobConcurrency)],
         { cwd: ROOT, stdio: 'inherit', env: process.env },
       )
       let settled = false

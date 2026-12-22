@@ -54,7 +54,8 @@
   "bundleRepository": "opencode-harness-bench",
   "harnessVersions": [
     "0.2.5",
-    "0.2.6"
+    "0.2.6",
+    "0.3.1"
   ],
   "concurrentTrials": 12,
   "suites": {
