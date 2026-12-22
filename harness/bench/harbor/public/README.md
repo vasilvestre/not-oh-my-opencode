@@ -87,6 +87,10 @@ The report opens with a **scoreboard**: one row per arm, ranked by score. The sc
 - **Input tokens** include cache reads, from every session in the trial's `opencode.db`: the parent and the AWF worker. **Input per pass** is the total input divided by the passes: what one solved task costs.
 - **Cost** needs `--price`. Cache reads are priced apart because they are most of the input.
 
+## Another model
+
+`run.mjs … --model provider/model` runs any subset on another model than `suites.json`'s, for example a free one. The run keeps its own copy of each job under `<run-dir>/configs/`, with that model for the agent and for the AWF worker in the routing instruction, and `run.json` records it. A resumed run keeps its model and refuses another. Reports and the leaderboard show the model, so each model forms its own series. A weaker model also leaves more room for the harness to raise the pass rate. Recalibrate first: the frozen list was picked for the default model.
+
 ## Finding the lightest harness that keeps the score
 
 Two tools find which instructions, skills and plugins earn their place.
