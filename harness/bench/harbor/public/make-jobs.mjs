@@ -194,10 +194,9 @@ function jobFor(suiteName, suite, subset, arm, parts, tasks, env) {
           },
         },
         env: {
-          OPENCODE_API_KEY: '${OPENCODE_API_KEY}',
           ...(providerEnv.length
             ? Object.fromEntries(providerEnv.map((name) => [name, `\${${name}}`]))
-            : {}),
+            : { OPENCODE_API_KEY: '${OPENCODE_API_KEY}' }),
           BENCH_ARM: arm,
           ...env,
         },

@@ -159,7 +159,6 @@
         }
       },
       "env": {
-        "OPENCODE_API_KEY": "${OPENCODE_API_KEY}",
         "LITELLM_API_KEY": "${LITELLM_API_KEY}",
         "BENCH_ARM": "harness-no-plain-style-0.3.1"
       }

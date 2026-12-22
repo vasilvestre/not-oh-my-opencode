@@ -166,7 +166,6 @@
         }
       },
       "env": {
-        "OPENCODE_API_KEY": "${OPENCODE_API_KEY}",
         "LITELLM_API_KEY": "${LITELLM_API_KEY}",
         "BENCH_ARM": "factorial-0.3.1-c15",
         "BENCH_FACTORS": "{\"plain\":true,\"hygiene\":true,\"routing\":true,\"measuring\":false,\"hint\":true,\"skills\":false,\"agents\":false}"

@@ -165,7 +165,6 @@
         }
       },
       "env": {
-        "OPENCODE_API_KEY": "${OPENCODE_API_KEY}",
         "LITELLM_API_KEY": "${LITELLM_API_KEY}",
         "BENCH_ARM": "harness-awf-0.3.1"
       }
