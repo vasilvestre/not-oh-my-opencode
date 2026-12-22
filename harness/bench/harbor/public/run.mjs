@@ -189,9 +189,15 @@ function harnessVersions() {
   return out
 }
 
-if (!process.env.OPENCODE_API_KEY) {
-  console.error('run.mjs: set OPENCODE_API_KEY first')
-  process.exit(2)
+const requiredEnv = [
+  ...new Set([...JSON.stringify(spec.providers ?? {}).matchAll(/\{env:([A-Z0-9_]+)\}/g)].map((match) => match[1])),
+]
+if (!requiredEnv.length) requiredEnv.push('OPENCODE_API_KEY')
+for (const name of requiredEnv) {
+  if (!process.env[name]) {
+    console.error(`run.mjs: set ${name} first`)
+    process.exit(2)
+  }
 }
 
 try {
