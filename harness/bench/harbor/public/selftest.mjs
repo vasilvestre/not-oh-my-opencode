@@ -13,7 +13,7 @@ import { findTrials, nonInferiority, pairedBootstrap, parseTrial, passDelta, tok
 const HERE = path.dirname(new URL(import.meta.url).pathname)
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'public-selftest-'))
 
-function trial(job, name, { arm, task, reward, exception, input = 1000, cache = 0, output = 100, awfRuns = 0, rounds = null, skills = [], factors = null, root: base = root }) {
+function trial(job, name, { arm, task, reward, exception, input = 1000, cache = 0, output = 100, awfRuns = 0, awfSteps = 0, rounds = null, skills = [], factors = null, root: base = root }) {
   const dir = path.join(base, job, name)
   fs.mkdirSync(path.join(dir, 'agent', 'opencode-v2', 'xdg-data', 'opencode'), { recursive: true })
   fs.mkdirSync(path.join(dir, 'verifier'), { recursive: true })
@@ -54,6 +54,7 @@ function trial(job, name, { arm, task, reward, exception, input = 1000, cache = 
       path.join(dir, 'agent', 'harness-metrics.jsonl'),
       [
         { plugin: 'opencode-awf', event: 'run', status: 'started' },
+        ...Array.from({ length: awfSteps }, () => ({ plugin: 'opencode-awf', event: 'step', status: 'completed' })),
         { plugin: '@vasilvestre/opencode-shell-guard', event: 'shell', action: 'block', kind: 'repeat' },
         { plugin: '@vasilvestre/opencode-shell-guard', event: 'setup' },
       ]
@@ -81,7 +82,7 @@ const plan = [
 for (const [task, bare, awf] of plan) {
   bare.forEach((reward, i) => trial(`bare-s${i + 1}`, `${task}__b${i}`, { arm: 'bare', task, reward }))
   awf.forEach((reward, i) =>
-    trial(`harness-awf-s${i + 1}`, `${task}__h${i}`, { arm: 'harness-awf', task, reward, input: 2000, cache: 1500, output: 200, awfRuns: 1, rounds: 1, skills: task === 'a' ? ['debugging', 'debugging'] : [] }),
+    trial(`harness-awf-s${i + 1}`, `${task}__h${i}`, { arm: 'harness-awf', task, reward, input: 2000, cache: 1500, output: 200, awfRuns: 1, awfSteps: task === 'a' ? 2 : 0, rounds: 1, skills: task === 'a' ? ['debugging', 'debugging'] : [] }),
   )
 }
 // Dropped trials: a provider failure with reward 1 must not count as a pass,
@@ -131,9 +132,10 @@ assert.equal(t0.tokens.requests, 3)
 assert.equal(t0.tokens.firstRequest, 10, 'first request comes from the parent session')
 assert.equal(t0.agentSec, 100)
 assert.equal(t0.awf.runs, 1)
+assert.equal(t0.awf.stepsCompleted, 2)
 assert.deepEqual(t0.tokens.skills, { debugging: 2 })
 assert.deepEqual(t0.tokens.tools, { skill: 2, read: 1 })
-assert.deepEqual(t0.activity, { 'awf / run / started': 1, 'shell-guard / shell / block / repeat': 1 })
+assert.deepEqual(t0.activity, { 'awf / run / started': 1, 'awf / step / completed': 2, 'shell-guard / shell / block / repeat': 1 })
 
 const [lo, hi] = wilson(5, 10)
 assert.ok(lo > 0.23 && lo < 0.24 && hi > 0.76 && hi < 0.77, `wilson(5,10) = ${lo}, ${hi}`)
@@ -200,12 +202,15 @@ assert.equal(json.summary['harness-awf'].scored, 8)
 assert.equal(json.summary['harness-awf'].outcomes.timeoutAll, 2)
 assert.equal(json.summary['harness-awf'].outcomes.timeoutPassed, 1)
 assert.equal(json.summary['harness-awf'].awf.trialsUsingIt, 6)
+assert.equal(json.summary['harness-awf'].awf.trialsWithCompletedStep, 2)
 assert.ok(Math.abs(json.paired['harness-awf'].inputRatio.point - 3.5) < 1e-9)
 assert.equal(json.summary['harness-awf'].peakContext.max, 99999)
 assert.equal(json.summary['harness-awf'].firstRequest.median, 10)
 const md = execFileSync(process.execPath, [path.join(HERE, 'report.mjs'), root], { encoding: 'utf8' })
 assert.match(md, /Harness 0\.2\.6: image `opencode-harness-bench:0\.2\.6` \(abc123\), commit f0102b3, content feed\./)
 assert.match(md, /## Scoreboard/)
+assert.match(md, /started in 6\/8 trials and completed at least one agent step in 2;/)
+assert.match(md, /\*\*Warning:\*\* in 4 trial\(s\)/)
 assert.match(md, /## Verdict/)
 assert.match(md, /## Skills loaded/)
 assert.match(md, /\| debugging \| 25% · 0\.50 · 2\/2 \|/)

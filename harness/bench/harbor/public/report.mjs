@@ -137,6 +137,7 @@ for (const arm of arms) {
     ),
     awf: {
       trialsUsingIt: scored.filter((t) => t.awf.runs > 0).length,
+      trialsWithCompletedStep: scored.filter((t) => t.awf.stepsCompleted > 0).length,
       reviewFailRounds: mean(scored.filter((t) => t.awf.reviewRounds !== null).map((t) => t.awf.reviewRounds)),
     },
   }
@@ -375,7 +376,9 @@ if (args.includes('--json')) {
     lines.push('')
     for (const arm of awfArms) {
       const s = summary[arm]
-      lines.push(`- \`${arm}\`: the workflow ran in ${s.awf.trialsUsingIt}/${s.scored} trials; mean review rounds sent back ${fmt(s.awf.reviewFailRounds, 2)}.`)
+      lines.push(`- \`${arm}\`: the workflow started in ${s.awf.trialsUsingIt}/${s.scored} trials and completed at least one agent step in ${s.awf.trialsWithCompletedStep}; mean review rounds sent back ${fmt(s.awf.reviewFailRounds, 2)}.`)
+      const idle = s.awf.trialsUsingIt - s.awf.trialsWithCompletedStep
+      if (idle > 0) lines.push(`  **Warning:** in ${idle} trial(s) the workflow started but no agent step completed, so the parent agent did the task. These trials do not measure AWF.`)
     }
   }
   console.log(lines.join('\n'))

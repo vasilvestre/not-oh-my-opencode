@@ -282,6 +282,9 @@ export function parseTrial(trialDir) {
 
   const metrics = readJsonl(path.join(trialDir, 'agent', 'harness-metrics.jsonl'))
   const awfRuns = metrics.filter((e) => e.plugin === 'opencode-awf' && e.event === 'run' && e.status === 'started').length
+  // A started run proves nothing: the workflow can end without one agent step
+  // having answered. Count the answers.
+  const awfSteps = metrics.filter((e) => e.plugin === 'opencode-awf' && e.event === 'step' && e.status === 'completed').length
   // Every plugin event, keyed plugin / event / what it did. A block, a refusal
   // or a resume makes the model send more requests, so these counts explain
   // the input growth the fixed prompt does not.
@@ -316,7 +319,7 @@ export function parseTrial(trialDir) {
     tokens,
     agentSec,
     activity,
-    awf: { runs: awfRuns, reviewRounds: reviewRounds === null ? null : Number(reviewRounds), verdict },
+    awf: { runs: awfRuns, stepsCompleted: awfSteps, reviewRounds: reviewRounds === null ? null : Number(reviewRounds), verdict },
   }
 }
 
