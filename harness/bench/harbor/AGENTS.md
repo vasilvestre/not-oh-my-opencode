@@ -33,7 +33,7 @@ public/                         Terminal-Bench 2.1 public suites
 | `suite/` | `tasks`, `tasks-hard`, `tasks-long`, `tasks-review`, generated `-noawf` copies, job YAMLs |
 | `bench-pack/`, `review-gap-pack/` | AWF workflow packs |
 | `public/` | Terminal-Bench 2.1 public suites; see `public/README.md` |
-| `public/run.mjs`, `calibrate.mjs`, `report.mjs`, `leaderboard.mjs`, `lib.mjs` | Public suite run, freeze, report, ranking, shared parsing |
+| `public/run.mjs`, `calibrate.mjs`, `report.mjs`, `effects.mjs`, `leaderboard.mjs`, `lib.mjs` | Public suite run, freeze, report, factorial effects, ranking, shared parsing |
 | `public/suites.json` | Source for `jobs/*.json` via `make-jobs.mjs` |
 | `public/selftest.mjs` | Checks the public tooling on synthetic trials |
 | `public/results/history.jsonl` | One line per recorded report |

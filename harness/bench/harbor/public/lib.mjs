@@ -134,6 +134,29 @@ function sessionTokens(trialDir) {
       // tool list, the skill list and the task, before any work: what the
       // harness adds to every request. It barely varies between trials, so a
       // few trials measure it.
+      // Tool calls per tool, and skills loaded by name. A skill's description
+      // sits in every request; its body enters the context only when the agent
+      // loads it, so loads say which skills earn their place.
+      const tools = {}
+      const skills = {}
+      try {
+        for (const row of db.prepare("select data from session_part where type = 'tool'").all()) {
+          let part
+          try {
+            part = JSON.parse(row.data)
+          } catch {
+            continue
+          }
+          const name = typeof part?.name === 'string' ? part.name : null
+          if (!name) continue
+          tools[name] = (tools[name] ?? 0) + 1
+          if (name === 'skill') {
+            const input = part?.state?.input ?? {}
+            const skill = input.name ?? input.skill ?? input.id
+            if (typeof skill === 'string' && skill) skills[skill] = (skills[skill] ?? 0) + 1
+          }
+        }
+      } catch {}
       let firstRequest = null
       try {
         let parent
@@ -162,6 +185,8 @@ function sessionTokens(trialDir) {
         requests,
         peakContext,
         firstRequest,
+        tools,
+        skills,
         input: raw + cacheRead,
         rawInput: raw,
         cacheRead,
@@ -183,6 +208,11 @@ export function parseTrial(trialDir) {
   const config = readJson(path.join(trialDir, 'config.json')) ?? result.config ?? {}
   const jobName = path.basename(path.dirname(trialDir))
   const arm = config?.agent?.env?.BENCH_ARM ?? jobName.replace(/-s\d+$/, '')
+  // A factorial arm records which harness switches were on.
+  let factors = null
+  try {
+    factors = config?.agent?.env?.BENCH_FACTORS ? JSON.parse(config.agent.env.BENCH_FACTORS) : null
+  } catch {}
   const task = String(result.task_name ?? path.basename(trialDir).split('__')[0]).replace(/^.*\//, '')
 
   let reward = result?.verifier_result?.rewards?.reward
@@ -210,6 +240,8 @@ export function parseTrial(trialDir) {
     requests: null,
     peakContext: null,
     firstRequest: null,
+    tools: {},
+    skills: {},
     input: Number(harbor.n_input_tokens ?? 0) || 0,
     rawInput: null,
     cacheRead: Number(harbor.n_cache_tokens ?? 0) || 0,
@@ -246,6 +278,7 @@ export function parseTrial(trialDir) {
     dir: trialDir,
     job: jobName,
     arm,
+    factors,
     task,
     outcome,
     pass: outcome === 'pass',

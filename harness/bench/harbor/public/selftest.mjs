@@ -13,8 +13,8 @@ import { findTrials, nonInferiority, pairedBootstrap, parseTrial, passDelta, tok
 const HERE = path.dirname(new URL(import.meta.url).pathname)
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'public-selftest-'))
 
-function trial(job, name, { arm, task, reward, exception, input = 1000, cache = 0, output = 100, awfRuns = 0, rounds = null }) {
-  const dir = path.join(root, job, name)
+function trial(job, name, { arm, task, reward, exception, input = 1000, cache = 0, output = 100, awfRuns = 0, rounds = null, skills = [], factors = null, root: base = root }) {
+  const dir = path.join(base, job, name)
   fs.mkdirSync(path.join(dir, 'agent', 'opencode-v2', 'xdg-data', 'opencode'), { recursive: true })
   fs.mkdirSync(path.join(dir, 'verifier'), { recursive: true })
   fs.writeFileSync(
@@ -26,10 +26,19 @@ function trial(job, name, { arm, task, reward, exception, input = 1000, cache = 
       agent_execution: { started_at: '2026-12-20T10:00:00Z', finished_at: '2026-12-20T10:01:40Z' },
     }),
   )
-  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ agent: { env: { BENCH_ARM: arm } } }))
+  fs.writeFileSync(
+    path.join(dir, 'config.json'),
+    JSON.stringify({ agent: { env: { BENCH_ARM: arm, ...(factors ? { BENCH_FACTORS: JSON.stringify(factors) } : {}) } } }),
+  )
   const db = new DatabaseSync(path.join(dir, 'agent', 'opencode-v2', 'xdg-data', 'opencode', 'opencode.db'))
   db.exec('create table session_v2 (id text, tokens_input int, tokens_output int, tokens_cache_read int, tokens_cache_write int, time_created int)')
   db.exec("create table session_message (session_id text, type text, data text, seq int)")
+  db.exec("create table session_part (message_id text, session_id text, type text, data text)")
+  for (const skill of skills) {
+    db.prepare("insert into session_part values ('m', 's1', 'tool', ?)").run(JSON.stringify({ name: 'skill', state: { status: 'completed', input: { name: skill } } }))
+  }
+  db.prepare("insert into session_part values ('m', 's1', 'tool', ?)").run(JSON.stringify({ name: 'read', state: { status: 'completed', input: {} } }))
+  db.prepare("insert into session_part values ('m', 's1', 'text', ?)").run(JSON.stringify({ text: 'hi' }))
   db.prepare('insert into session_v2 values (?, ?, ?, ?, ?, ?)').run('s1', input, output, cache, 0, 1)
   // A worker session created later must not be taken for the parent.
   db.prepare('insert into session_v2 values (?, ?, ?, ?, ?, ?)').run('w1', 0, 0, 0, 0, 2)
@@ -72,7 +81,7 @@ const plan = [
 for (const [task, bare, awf] of plan) {
   bare.forEach((reward, i) => trial(`bare-s${i + 1}`, `${task}__b${i}`, { arm: 'bare', task, reward }))
   awf.forEach((reward, i) =>
-    trial(`harness-awf-s${i + 1}`, `${task}__h${i}`, { arm: 'harness-awf', task, reward, input: 2000, cache: 1500, output: 200, awfRuns: 1, rounds: 1 }),
+    trial(`harness-awf-s${i + 1}`, `${task}__h${i}`, { arm: 'harness-awf', task, reward, input: 2000, cache: 1500, output: 200, awfRuns: 1, rounds: 1, skills: task === 'a' ? ['debugging', 'debugging'] : [] }),
   )
 }
 // Dropped trials: a provider failure with reward 1 must not count as a pass,
@@ -104,6 +113,8 @@ assert.equal(t0.tokens.requests, 3)
 assert.equal(t0.tokens.firstRequest, 10, 'first request comes from the parent session')
 assert.equal(t0.agentSec, 100)
 assert.equal(t0.awf.runs, 1)
+assert.deepEqual(t0.tokens.skills, { debugging: 2 })
+assert.deepEqual(t0.tokens.tools, { skill: 2, read: 1 })
 assert.deepEqual(t0.activity, { 'awf / run / started': 1, 'shell-guard / shell / block / repeat': 1 })
 
 const [lo, hi] = wilson(5, 10)
@@ -178,6 +189,9 @@ const md = execFileSync(process.execPath, [path.join(HERE, 'report.mjs'), root],
 assert.match(md, /Harness 0\.2\.6: image `opencode-harness-bench:0\.2\.6` \(abc123\), commit f0102b3, content feed\./)
 assert.match(md, /## Scoreboard/)
 assert.match(md, /## Verdict/)
+assert.match(md, /## Skills loaded/)
+assert.match(md, /\| debugging \| 25% · 0\.50 · 2\/2 \|/)
+assert.deepEqual(json.summary['harness-awf'].skillsLoaded, { debugging: { trials: 2, loads: 4 } })
 assert.match(md, /## Where the tokens difference comes from/)
 assert.match(md, /\| a \| 1\.1k \| 3\.7k \| \+2\.6k \|/)
 assert.match(md, /\| harness-awf \| 3 \| .* \| \*\*(not worse|inconclusive)\*\* \| 2\.15× /)
@@ -193,6 +207,34 @@ const board = execFileSync(process.execPath, [path.join(HERE, 'leaderboard.mjs')
 assert.match(board, /## tb21 \/ main/)
 assert.match(board, /\| 1 \| `m` \| harness-awf \| \*\*75\.0%\*\*/)
 assert.match(board, /\| 2 \| `m` \| bare \| \*\*50\.0%\*\*/)
+
+// effects.mjs on a synthetic 2^(7-3) run: only `plain` changes anything, it
+// adds 1 000 raw input tokens per trial; every trial passes.
+const fact = fs.mkdtempSync(path.join(os.tmpdir(), 'public-factorial-'))
+const names = ['plain', 'hygiene', 'routing', 'measuring', 'hint', 'skills', 'agents']
+for (let i = 0; i < 16; i += 1) {
+  const [a, b, c, d] = [8, 4, 2, 1].map((bit) => (i & bit ? 1 : -1))
+  const lv = [a, b, c, d, a * b * c, b * c * d, a * c * d]
+  const factors = Object.fromEntries(names.map((n, j) => [n, lv[j] === 1]))
+  const arm = `factorial-0.3.0-c${String(i + 1).padStart(2, '0')}`
+  for (const task of ['x', 'y']) {
+    for (const s of [1, 2]) {
+      trial(`${arm}-s${s}`, `${task}__${i}${s}`, { arm, task, reward: 1, input: factors.plain ? 3000 : 2000, factors, root: fact })
+    }
+  }
+}
+const effects = JSON.parse(execFileSync(process.execPath, [path.join(HERE, 'effects.mjs'), fact, '--json'], { encoding: 'utf8' }))
+assert.equal(effects.arms, 16)
+assert.equal(effects.trials, 64)
+assert.ok(Math.abs(effects.results.plain.input.point - 1.5) < 1e-9, `plain input ratio ${effects.results.plain.input.point}`)
+for (const n of names.slice(1)) {
+  assert.ok(Math.abs(effects.results[n].input.point - 1) < 1e-9, `${n} must show no effect, got ${effects.results[n].input.point}`)
+  assert.equal(effects.results[n].pass.point, 0)
+}
+const effectsMd = execFileSync(process.execPath, [path.join(HERE, 'effects.mjs'), fact], { encoding: 'utf8' })
+assert.match(effectsMd, /\| plain \| \+0 \| 1\.50× \(1\.50–1\.50\) \|/)
+assert.ok(fs.existsSync(path.join(fact, 'factors.json')))
+fs.rmSync(fact, { recursive: true, force: true })
 
 if (!process.env.KEEP) fs.rmSync(root, { recursive: true, force: true })
 else console.log(root)
