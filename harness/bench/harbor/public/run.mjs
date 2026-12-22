@@ -4,7 +4,11 @@
 // instead of landing on one of them.
 //
 // Usage:
-//   node harness/bench/harbor/public/run.mjs <suite> <subset> [--samples N] [--arms a,b] [--seed S] [--run-id ID] [--print]
+//   node harness/bench/harbor/public/run.mjs <suite> <subset> [--samples N] [--arms a,b] [--seed S] [--run-id ID] [--model provider/model] [--print]
+//
+// --model runs the subset on another model than suites.json's, for example a
+// free one. The run gets its own copy of each job with that model, under
+// <run-dir>/configs/, and run.json records it; a resumed run keeps it.
 //
 // Every job lands in harness/bench/harbor/jobs/public/<run-id>/<arm>-s<N>.
 // --print lists the commands without running them. Run from the repository
@@ -26,7 +30,7 @@ const flag = (name) => {
 const [suiteName, subset] = args.filter((a, i) => !a.startsWith('--') && !args[i - 1]?.startsWith('--'))
 const suite = spec.suites[suiteName]
 if (!suite || !['smoke', 'calibrate', 'main', 'ablation', 'factorial'].includes(subset)) {
-  console.error('usage: run.mjs <suite> <smoke|calibrate|main|ablation|factorial> [--samples N] [--arms a,b] [--seed S] [--run-id ID] [--print]')
+  console.error('usage: run.mjs <suite> <smoke|calibrate|main|ablation|factorial> [--samples N] [--arms a,b] [--seed S] [--run-id ID] [--model provider/model] [--print]')
   process.exit(2)
 }
 
@@ -51,6 +55,11 @@ const defaultSamples =
           ? (suite.factorialSamples ?? 2)
           : 1
 const samples = Number(flag('--samples') ?? defaultSamples)
+const modelOverride = flag('--model')
+if (modelOverride && !/^[A-Za-z0-9][A-Za-z0-9._+-]*\/[A-Za-z0-9][A-Za-z0-9._:+/@-]*$/.test(modelOverride)) {
+  console.error(`run.mjs: --model must look like provider/model, got ${modelOverride}`)
+  process.exit(2)
+}
 const runId = flag('--run-id') ?? `${suiteName}-${subset}-${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}`
 const jobsDir = path.join('harness/bench/harbor/jobs/public', runId)
 
@@ -97,17 +106,39 @@ const manifest = resumed ?? {
   arms,
   samples,
   seed: seedUsed,
-  model: spec.model,
+  model: modelOverride ?? spec.model,
   opencodeVersion: spec.opencodeVersion,
   dataset: suite.dataset,
   startedAt: new Date().toISOString(),
   plan,
 }
 
+// The job file an arm runs: the generated one, or the run's own copy with
+// the run's model. The copy also rewrites the model named in the AWF routing
+// instruction, so the workflow's worker runs on the same model.
+if (resumed && modelOverride && modelOverride !== resumed.model) {
+  console.error(`run.mjs: ${jobsDir} runs ${resumed.model}, not ${modelOverride}; start a new --run-id for another model`)
+  process.exit(2)
+}
+const runModel = manifest.model
+function configFor(arm) {
+  const generated = `harness/bench/harbor/public/jobs/${suiteName}-${subset}-${arm}.json`
+  if (runModel === spec.model) return generated
+  const job = JSON.parse(fs.readFileSync(path.join(ROOT, generated), 'utf8'))
+  for (const agent of job.agents) agent.model_name = runModel
+  if (Array.isArray(job.extra_instructions)) {
+    job.extra_instructions = job.extra_instructions.map((text) => text.split(spec.model).join(runModel))
+  }
+  const copy = path.join(jobsDir, 'configs', `${arm}.json`)
+  fs.mkdirSync(path.join(ROOT, path.dirname(copy)), { recursive: true })
+  fs.writeFileSync(path.join(ROOT, copy), `${JSON.stringify(job, null, 2)}\n`)
+  return copy
+}
+
 if (args.includes('--print')) {
   for (const step of plan) {
     console.log(
-      `harness/bench/harbor/run-harbor.sh run -c harness/bench/harbor/public/jobs/${suiteName}-${subset}-${step.arm}.json -o ${jobsDir} --job-name ${step.arm}-s${step.sample}`,
+      `harness/bench/harbor/run-harbor.sh run -c ${runModel === spec.model ? `harness/bench/harbor/public/jobs/${suiteName}-${subset}-${step.arm}.json` : `${jobsDir}/configs/${step.arm}.json`} -o ${jobsDir} --job-name ${step.arm}-s${step.sample}`,
     )
   }
   process.exit(0)
@@ -183,7 +214,7 @@ for (const [index, step] of plan.entries()) {
   console.log(`[${index + 1}/${plan.length}] ${jobName}`)
   const res = spawnSync(
     path.join(ROOT, 'harness/bench/harbor/run-harbor.sh'),
-    ['run', '-c', `harness/bench/harbor/public/jobs/${suiteName}-${subset}-${step.arm}.json`, '-o', jobsDir, '--job-name', jobName],
+    ['run', '-c', configFor(step.arm), '-o', jobsDir, '--job-name', jobName],
     { cwd: ROOT, stdio: 'inherit', env: process.env },
   )
   if (res.status !== 0) console.error(`run.mjs: ${jobName} exited ${res.status}; continuing`)
