@@ -149,10 +149,17 @@
                 },
                 "subq-savant-1.4-free": {
                   "name": "subq-savant-1.4-free (OpenCode Go free via LiteLLM)",
-                  "id": "opencode_go/subq-savant-1.4-free",
-                  "tool_call": true,
-                  "temperature": true,
-                  "attachment": false,
+                  "modelID": "opencode_go/subq-savant-1.4-free",
+                  "capabilities": {
+                    "tools": true,
+                    "temperature": true,
+                    "input": [
+                      "text"
+                    ],
+                    "output": [
+                      "text"
+                    ]
+                  },
                   "limit": {
                     "context": 200000,
                     "output": 65536
