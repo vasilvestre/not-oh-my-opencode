@@ -58,4 +58,5 @@ function build(kind, component) {
 export default [
   ...PLUGINS.map((name) => build('plugin', name)),
   ...SKILLS.map((name) => build('skill', name)),
+  build('agents', 'agents'),
 ];

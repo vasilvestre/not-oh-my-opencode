@@ -19,7 +19,7 @@
 // --print lists the commands without running them. Run from the repository
 // root with OPENCODE_API_KEY set.
 
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -31,6 +31,11 @@ const args = process.argv.slice(2)
 const flag = (name) => {
   const i = args.indexOf(name)
   return i >= 0 ? args[i + 1] : undefined
+}
+const jobConcurrencyFlag = flag('--job-concurrency')
+if (jobConcurrencyFlag !== undefined && !/^[1-9]\d*$/.test(jobConcurrencyFlag)) {
+  console.error('run.mjs: --job-concurrency must be a positive integer')
+  process.exit(2)
 }
 const [suiteName, subset] = args.filter((a, i) => !a.startsWith('--') && !args[i - 1]?.startsWith('--'))
 const suite = spec.suites[suiteName]
@@ -104,6 +109,15 @@ if (fs.existsSync(previous)) {
   plan = resumed.plan
 }
 
+const totalConcurrency = Math.max(1, Number(spec.concurrentTrials ?? 1))
+const requestedJobConcurrency = Math.min(
+  Number(jobConcurrencyFlag ?? resumed?.jobConcurrency ?? 1),
+  totalConcurrency,
+)
+const jobConcurrency = Math.max(1, Math.floor(requestedJobConcurrency))
+const perJobConcurrency =
+  resumed?.perJobConcurrency ?? Math.max(1, Math.floor(totalConcurrency / jobConcurrency))
+
 // Which tasks this run keeps: every task of the job files, or part of them.
 const tasksFlag = flag('--tasks')
 let taskSet = null
@@ -130,6 +144,8 @@ const manifest = resumed ?? {
   taskSet,
   opencodeVersion: spec.opencodeVersion,
   dataset: suite.dataset,
+  jobConcurrency,
+  perJobConcurrency,
   startedAt: new Date().toISOString(),
   plan,
 }
@@ -170,7 +186,7 @@ function configFor(arm) {
 if (args.includes('--print')) {
   for (const step of plan) {
     console.log(
-      `harness/bench/harbor/run-harbor.sh run -c ${ownCopy ? `${jobsDir}/configs/${step.arm}.json` : `harness/bench/harbor/public/jobs/${suiteName}-${subset}-${step.arm}.json`} -o ${jobsDir} --job-name ${step.arm}-s${step.sample}`,
+      `harness/bench/harbor/run-harbor.sh run -c ${ownCopy ? `${jobsDir}/configs/${step.arm}.json` : `harness/bench/harbor/public/jobs/${suiteName}-${subset}-${step.arm}.json`} -o ${jobsDir} --job-name ${step.arm}-s${step.sample} --n-concurrent ${perJobConcurrency}`,
     )
   }
   process.exit(0)
@@ -205,9 +221,15 @@ function harnessVersions() {
   return out
 }
 
-if (!process.env.OPENCODE_API_KEY) {
-  console.error('run.mjs: set OPENCODE_API_KEY first')
-  process.exit(2)
+const requiredEnv = [
+  ...new Set([...JSON.stringify(spec.providers ?? {}).matchAll(/\{env:([A-Z0-9_]+)\}/g)].map((match) => match[1])),
+]
+if (!requiredEnv.length) requiredEnv.push('OPENCODE_API_KEY')
+for (const name of requiredEnv) {
+  if (!process.env[name]) {
+    console.error(`run.mjs: set ${name} first`)
+    process.exit(2)
+  }
 }
 
 try {
@@ -237,20 +259,40 @@ if (missingJobs.length) {
   process.exit(2)
 }
 
-for (const [index, step] of plan.entries()) {
-  const jobName = `${step.arm}-s${step.sample}`
-  if (fs.existsSync(path.join(ROOT, jobsDir, jobName, 'result.json'))) {
-    console.log(`[${index + 1}/${plan.length}] ${jobName}: already done, skipping`)
-    continue
+let next = 0
+async function worker() {
+  while (next < plan.length) {
+    const index = next
+    next += 1
+    const step = plan[index]
+    const jobName = `${step.arm}-s${step.sample}`
+    if (fs.existsSync(path.join(ROOT, jobsDir, jobName, 'result.json'))) {
+      console.log(`[${index + 1}/${plan.length}] ${jobName}: already done, skipping`)
+      continue
+    }
+    console.log(`[${index + 1}/${plan.length}] ${jobName}`)
+    await new Promise((resolve) => {
+      const child = spawn(
+        path.join(ROOT, 'harness/bench/harbor/run-harbor.sh'),
+        ['run', '-c', configFor(step.arm), '-o', jobsDir, '--job-name', jobName, '--n-concurrent', String(perJobConcurrency)],
+        { cwd: ROOT, stdio: 'inherit', env: process.env },
+      )
+      let settled = false
+      const done = (code) => {
+        if (settled) return
+        settled = true
+        if (code !== 0) console.error(`run.mjs: ${jobName} exited ${code}; continuing`)
+        resolve()
+      }
+      child.on('error', (error) => {
+        console.error(`run.mjs: ${jobName} failed to start: ${error.message}; continuing`)
+        done(null)
+      })
+      child.on('close', (code) => done(code))
+    })
   }
-  console.log(`[${index + 1}/${plan.length}] ${jobName}`)
-  const res = spawnSync(
-    path.join(ROOT, 'harness/bench/harbor/run-harbor.sh'),
-    ['run', '-c', configFor(step.arm), '-o', jobsDir, '--job-name', jobName],
-    { cwd: ROOT, stdio: 'inherit', env: process.env },
-  )
-  if (res.status !== 0) console.error(`run.mjs: ${jobName} exited ${res.status}; continuing`)
 }
+await Promise.all(Array.from({ length: Math.min(jobConcurrency, plan.length) }, () => worker()))
 
 manifest.finishedAt = new Date().toISOString()
 fs.writeFileSync(path.join(ROOT, jobsDir, 'run.json'), `${JSON.stringify(manifest, null, 2)}\n`)

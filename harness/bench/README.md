@@ -29,8 +29,14 @@ A task declares a `kind` and, for a component task, a `component`.
 | `only-<component>` for a plugin | local harness with every registry plugin disabled except `<component>` | none | all disabled or stubbed, plus the task `mcp` servers |
 | `only-<component>` for a skill | none | only `skills/<component>` | all disabled or stubbed, plus the task `mcp` servers |
 | `harness` | local harness with all 13 plugins | all 9 skills | all disabled or stubbed, plus the task `mcp` servers |
+| `harness-<version>` | published harness `<version>` from npm, all 13 plugins | all 9 skills | all disabled or stubbed, plus the task `mcp` servers |
+| `agents` | `@vasilvestre/opencode-agents` only | none | all disabled or stubbed, plus the task `mcp` servers |
 
-A task with `kind: plugin` or `kind: skill` runs `base`, `only-<component>` and `harness`. A task with `kind: generic` runs `base` and `harness`.
+A task with `kind: plugin` or `kind: skill` runs `base`, `only-<component>` and `harness`. A task with `kind: generic` runs `base` and `harness`. A task with `kind: agents` runs `base`, `agents` and `harness`, so one table prices the Markdown agents against the whole plugin and skill batch.
+
+The `agents` arm symlinks `plugins/opencode-agents` and copies the three `instructions/*.md` files a real install loads. It uses absolute instruction paths: OpenCode resolves a relative one against the working directory, not the config directory, so a relative path silently loads nothing.
+
+Pass `--harness-versions 0.2.5,0.2.6` to replace the working-tree `harness` arm with one arm per published version. Each version installs once under `harness/bench/.versions/<version>`, dependencies pinned with `npm install --before=<publish date>` so a later install cannot pull newer plugin minors. The skills stay the working tree's, so the version dimension covers the harness package, not the skills.
 
 The `only-<plugin>` arm mounts the local harness package through `<xdg>/opencode/plugins/opencode-harness` and sets harness option `disabled` to every registry name except the target. It passes the task `pluginOptions` for the target and sets `log` to a per-cell JSONL path. The `harness` arm sets `disabled: []` and merges all task `pluginOptions`.
 
@@ -69,7 +75,7 @@ Add one file under `tasks/` for each new task. `tasks/index.mjs` imports every `
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `name` | yes | Unique name, lowercase letters, digits and dashes |
-| `kind` | yes | `plugin`, `skill` or `generic` |
+| `kind` | yes | `plugin`, `skill`, `generic` or `agents` |
 | `component` | for `plugin` and `skill` | Registry plugin name or skill directory name |
 | `prompt` | yes | Message passed to `opencode run` |
 | `check` | yes | `check(workDir, ctx)` returning `{ pass, reason?, detail? }`; may be async |
@@ -102,7 +108,7 @@ Task `mcp` servers override the ambient stubs, so a task can enable one server f
 
 ## Current tasks
 
-`node harness/bench/run.mjs --list` prints every task and its arms. The set covers 12 of the 13 plugins and 8 of the 9 skills; `ultrawork` has no task yet:
+`node harness/bench/run.mjs --list` prints every task and its arms. The set covers 12 of the 13 plugins and 8 of the 9 skills; `ultrawork` has no task yet. One `agents` task prices the Markdown agents and the instruction files:
 
 | Component | Kind | Task(s) | Main check |
 | --- | --- | --- | --- |
@@ -198,6 +204,7 @@ node harness/bench/run.mjs 3
 node harness/bench/run.mjs 3 --model opencode-go/deepseek-v4.1-flash
 node harness/bench/run.mjs 3 --tasks plain-style --arms base,harness --jobs 2
 node harness/bench/run.mjs 3 --components plain-style
+node harness/bench/run.mjs 3 --tasks overhead-plain-style --harness-versions 0.2.5,0.2.6
 node harness/bench/run.mjs 3 --run-dir /tmp/opencode/harness-bench-probe
 node harness/bench/aggregate.mjs harness/bench/runs/<timestamp>
 ```
@@ -214,7 +221,7 @@ A cell records: `arm`, `task`, `component`, `kind`, `rep`, `model`, `status`, `a
 
 ## Results
 
-For each task, `results.md` shows one row per arm with pass count and rate, mean input and output tokens, mean cache read and cache write tokens, mean cost, mean wall time, tool errors, component plugin events and all plugin events. It also shows effect deltas for `only - base` and `harness - base`, the totals of every `plugin/event` count, and the failed checks with their reason.
+For each task, `results.md` shows one row per arm with pass count and rate, mean input and output tokens, mean cache read and cache write tokens, mean cost, mean wall time, tool errors, component plugin events and all plugin events. It also shows effect deltas for `only - base` and for every `harness-<version> - base`, the totals of every `plugin/event` count, and the failed checks with their reason.
 
 `results.json` holds the same per-task summaries, deltas and event maps for scripted comparison. The run directory also holds `meta.json`, `cells.jsonl`, `retries.log`, `arms/<task>/<arm>/` verification replicas and `cache/*.debug.json` debug config dumps. Debug dumps can contain the provider block copied from your live config, so they stay inside the run directory and are never printed.
 
@@ -224,7 +231,8 @@ For each task, `results.md` shows one row per arm with pass count and rate, mean
 - Model-specific. Results do not compare across models. A model change needs a new matched run.
 - Provider noise. Latency, rate limits and transient provider errors add variance. Retries and backoff keep failed cells out of the numbers, but they do not remove variance from the successful cells.
 - One task per component in most rows, two for `shell-guard` and `git-master`, and none for `agent-presets`. Treat each task as a probe of one effect, not a full benchmark of the component.
-- Local harness resolution. The arms measure local `plugins/opencode-*` copies placed in `harness/node_modules`. A different published version is not tested.
+- Local harness resolution. Without `--harness-versions` the arms measure local `plugins/opencode-*` copies placed in `harness/node_modules`. With it, every `harness-<version>` arm loads that published package and its pinned dependencies instead.
+- Version arms cover the harness package only. Skills always come from the working tree, because npm publishes no skill bundle.
 - Deterministic proxies. The plain-style check scores six documented rules with pattern checks. It does not measure meaning or truth, and a passing document can still be poor technical writing.
 - Plugin metrics are opt-in. Only plugin arms write event logs. Base and skill-only arms have zero plugin events by construction.
 

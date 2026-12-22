@@ -19,6 +19,10 @@ for (const v of spec.harnessVersions) {
   if (!/^[A-Za-z0-9._-]+$/.test(v)) throw new Error(`suites.json: bad harness version ${v}`)
 }
 const check = process.argv.includes('--check')
+const providers = spec.providers ?? null
+const providerEnv = [
+  ...new Set([...JSON.stringify(providers ?? {}).matchAll(/\{env:([A-Z0-9_]+)\}/g)].map((match) => match[1])),
+]
 
 // The harness lives in the bench image. Public tasks bring their own images,
 // so the arms that use the harness mount it from the bench image, read-only.
@@ -186,14 +190,24 @@ function jobFor(suiteName, suite, subset, arm, parts, tasks, env) {
             permissions: PERMISSIONS,
             policies: [{ action: 'mcp.use', resource: '*', effect: 'allow' }],
             plugins: parts.plugins,
+            ...(providers ? { providers } : {}),
           },
         },
-        env: { OPENCODE_API_KEY: '${OPENCODE_API_KEY}', BENCH_ARM: arm, ...env },
+        env: {
+          ...(providerEnv.length
+            ? Object.fromEntries(providerEnv.map((name) => [name, `\${${name}}`]))
+            : { OPENCODE_API_KEY: '${OPENCODE_API_KEY}' }),
+          BENCH_ARM: arm,
+          ...env,
+        },
       },
     ],
     datasets: [{ name: suite.dataset.name, ref: suite.dataset.ref, task_names: taskNames }],
   }
-  if (parts.mounts) config.environment = { mounts: parts.mounts }
+  const environment = {}
+  if (parts.mounts) environment.mounts = parts.mounts
+  if (spec.extraDockerCompose?.length) environment.extra_docker_compose = spec.extraDockerCompose
+  if (Object.keys(environment).length) config.environment = environment
   if (parts.extra.length) config.extra_instructions = parts.extra
   return config
 }

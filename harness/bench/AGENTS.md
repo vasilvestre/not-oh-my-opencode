@@ -27,6 +27,9 @@ A local A/B benchmark that measures each OpenCode plugin and skill in this repos
 - The `base` arm loads no plugins and no skills.
 - The `only-<component>` arm loads the target plugin with every other registry plugin disabled, or only `skills/<component>` for a skill.
 - The `harness` arm loads all 13 plugins and all 9 skills.
+- `--harness-versions 0.2.5,0.2.6` replaces that arm with one `harness-<version>` arm per published package, installed under ignored `.versions/` with dependencies pinned by `npm install --before=<publish date>`.
+- Skills stay local for every arm: no npm package carries this repository's skills.
+- A `kind: agents` task runs `base`, `agents` and `harness`. The `agents` arm loads `plugins/opencode-agents` plus the three `instructions/*.md` files, copied into the replica and referenced by absolute path.
 - A `plugin` or `skill` task runs `base`, `only-<component>` and `harness`. A `generic` task runs `base` and `harness`.
 - Each cell gets its own empty `HOME` and its own `XDG_CONFIG_HOME` replica.
 - `XDG_DATA_HOME`, `XDG_CACHE_HOME` and `XDG_STATE_HOME` stay real, so auth and `opencode.db` keep working.
