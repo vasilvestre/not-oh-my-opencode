@@ -14,11 +14,20 @@
           "capabilities": {
             "tools": true,
             "temperature": true,
-            "input": ["text", "image"],
-            "output": ["text"],
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
             "reasoning": {
               "supported": true,
-              "effort": ["low", "high", "max"]
+              "effort": [
+                "low",
+                "high",
+                "max"
+              ]
             }
           },
           "limit": {
@@ -32,16 +41,36 @@
           "capabilities": {
             "tools": true,
             "temperature": true,
-            "input": ["text", "image"],
-            "output": ["text"],
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
             "reasoning": {
               "supported": true,
-              "effort": ["low", "high", "max"]
+              "effort": [
+                "low",
+                "high",
+                "max"
+              ]
             }
           },
           "limit": {
             "context": 1048576,
             "output": 524288
+          }
+        },
+        "subq-savant-1.4-free": {
+          "name": "subq-savant-1.4-free (OpenCode Go free via LiteLLM)",
+          "id": "opencode_go/subq-savant-1.4-free",
+          "tool_call": true,
+          "temperature": true,
+          "attachment": false,
+          "limit": {
+            "context": 200000,
+            "output": 65536
           }
         }
       }
