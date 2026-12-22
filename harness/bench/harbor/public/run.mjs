@@ -4,11 +4,16 @@
 // instead of landing on one of them.
 //
 // Usage:
-//   node harness/bench/harbor/public/run.mjs <suite> <subset> [--samples N] [--arms a,b] [--seed S] [--run-id ID] [--model provider/model] [--print]
+//   node harness/bench/harbor/public/run.mjs <suite> <subset> [--samples N] [--arms a,b] [--seed S] [--run-id ID] [--model provider/model] [--tasks ablation|a,b,c] [--print]
 //
 // --model runs the subset on another model than suites.json's, for example a
 // free one. The run gets its own copy of each job with that model, under
 // <run-dir>/configs/, and run.json records it; a resumed run keeps it.
+//
+// --tasks runs the subset on part of its tasks: `ablation` for the suite's
+// short list, or task names separated by commas. It suits cost, time, AWF and
+// weak-model runs; a pass-rate verdict needs the whole frozen list. The task
+// set is recorded, and reports file such a run as its own series.
 //
 // Every job lands in harness/bench/harbor/jobs/public/<run-id>/<arm>-s<N>.
 // --print lists the commands without running them. Run from the repository
@@ -30,7 +35,7 @@ const flag = (name) => {
 const [suiteName, subset] = args.filter((a, i) => !a.startsWith('--') && !args[i - 1]?.startsWith('--'))
 const suite = spec.suites[suiteName]
 if (!suite || !['smoke', 'calibrate', 'main', 'ablation', 'factorial'].includes(subset)) {
-  console.error('usage: run.mjs <suite> <smoke|calibrate|main|ablation|factorial> [--samples N] [--arms a,b] [--seed S] [--run-id ID] [--model provider/model] [--print]')
+  console.error('usage: run.mjs <suite> <smoke|calibrate|main|ablation|factorial> [--samples N] [--arms a,b] [--seed S] [--run-id ID] [--model provider/model] [--tasks ablation|a,b,c] [--print]')
   process.exit(2)
 }
 
@@ -99,6 +104,21 @@ if (fs.existsSync(previous)) {
   plan = resumed.plan
 }
 
+// Which tasks this run keeps: every task of the job files, or part of them.
+const tasksFlag = flag('--tasks')
+let taskSet = null
+if (tasksFlag) {
+  const wanted = tasksFlag === 'ablation' ? (suite.ablation ?? []) : tasksFlag.split(',').map((t) => t.trim()).filter(Boolean)
+  const sample = JSON.parse(fs.readFileSync(path.join(HERE, 'jobs', jobFiles.find((f) => f.endsWith(`-${arms[0]}.json`))), 'utf8'))
+  const available = sample.datasets[0].task_names.map((t) => t.replace(/^.*\//, ''))
+  const unknown = wanted.filter((t) => !available.includes(t))
+  if (wanted.length === 0 || unknown.length) {
+    console.error(`run.mjs: --tasks ${tasksFlag}: ${wanted.length === 0 ? 'no task' : `not in ${suiteName}-${subset}: ${unknown.join(', ')}`}`)
+    process.exit(2)
+  }
+  taskSet = { name: tasksFlag === 'ablation' ? 'ablation' : `custom-${wanted.length}`, tasks: wanted }
+}
+
 const manifest = resumed ?? {
   runId,
   suite: suiteName,
@@ -107,6 +127,7 @@ const manifest = resumed ?? {
   samples,
   seed: seedUsed,
   model: modelOverride ?? spec.model,
+  taskSet,
   opencodeVersion: spec.opencodeVersion,
   dataset: suite.dataset,
   startedAt: new Date().toISOString(),
@@ -120,14 +141,25 @@ if (resumed && modelOverride && modelOverride !== resumed.model) {
   console.error(`run.mjs: ${jobsDir} runs ${resumed.model}, not ${modelOverride}; start a new --run-id for another model`)
   process.exit(2)
 }
+if (resumed && tasksFlag && JSON.stringify(taskSet) !== JSON.stringify(resumed.taskSet ?? null)) {
+  console.error(`run.mjs: ${jobsDir} runs another task set; start a new --run-id for --tasks ${tasksFlag}`)
+  process.exit(2)
+}
 const runModel = manifest.model
+const runTasks = manifest.taskSet ?? null
+const ownCopy = runModel !== spec.model || runTasks !== null
 function configFor(arm) {
   const generated = `harness/bench/harbor/public/jobs/${suiteName}-${subset}-${arm}.json`
-  if (runModel === spec.model) return generated
+  if (!ownCopy) return generated
   const job = JSON.parse(fs.readFileSync(path.join(ROOT, generated), 'utf8'))
   for (const agent of job.agents) agent.model_name = runModel
   if (Array.isArray(job.extra_instructions)) {
     job.extra_instructions = job.extra_instructions.map((text) => text.split(spec.model).join(runModel))
+  }
+  if (runTasks) {
+    for (const dataset of job.datasets) {
+      dataset.task_names = dataset.task_names.filter((t) => runTasks.tasks.includes(t.replace(/^.*\//, '')))
+    }
   }
   const copy = path.join(jobsDir, 'configs', `${arm}.json`)
   fs.mkdirSync(path.join(ROOT, path.dirname(copy)), { recursive: true })
@@ -138,7 +170,7 @@ function configFor(arm) {
 if (args.includes('--print')) {
   for (const step of plan) {
     console.log(
-      `harness/bench/harbor/run-harbor.sh run -c ${runModel === spec.model ? `harness/bench/harbor/public/jobs/${suiteName}-${subset}-${step.arm}.json` : `${jobsDir}/configs/${step.arm}.json`} -o ${jobsDir} --job-name ${step.arm}-s${step.sample}`,
+      `harness/bench/harbor/run-harbor.sh run -c ${ownCopy ? `${jobsDir}/configs/${step.arm}.json` : `harness/bench/harbor/public/jobs/${suiteName}-${subset}-${step.arm}.json`} -o ${jobsDir} --job-name ${step.arm}-s${step.sample}`,
     )
   }
   process.exit(0)
