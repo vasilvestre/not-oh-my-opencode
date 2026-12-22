@@ -25,8 +25,8 @@ const flag = (name) => {
 }
 const [suiteName, subset] = args.filter((a, i) => !a.startsWith('--') && !args[i - 1]?.startsWith('--'))
 const suite = spec.suites[suiteName]
-if (!suite || !['smoke', 'calibrate', 'main', 'ablation'].includes(subset)) {
-  console.error('usage: run.mjs <suite> <smoke|calibrate|main|ablation> [--samples N] [--arms a,b] [--seed S] [--run-id ID] [--print]')
+if (!suite || !['smoke', 'calibrate', 'main', 'ablation', 'factorial'].includes(subset)) {
+  console.error('usage: run.mjs <suite> <smoke|calibrate|main|ablation|factorial> [--samples N] [--arms a,b] [--seed S] [--run-id ID] [--print]')
   process.exit(2)
 }
 
@@ -41,7 +41,15 @@ if (arms.length === 0) {
 }
 
 const defaultSamples =
-  subset === 'calibrate' ? suite.calibrationSamples : subset === 'main' ? suite.samples : subset === 'ablation' ? (suite.ablationSamples ?? suite.samples) : 1
+  subset === 'calibrate'
+    ? suite.calibrationSamples
+    : subset === 'main'
+      ? suite.samples
+      : subset === 'ablation'
+        ? (suite.ablationSamples ?? suite.samples)
+        : subset === 'factorial'
+          ? (suite.factorialSamples ?? 2)
+          : 1
 const samples = Number(flag('--samples') ?? defaultSamples)
 const runId = flag('--run-id') ?? `${suiteName}-${subset}-${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}`
 const jobsDir = path.join('harness/bench/harbor/jobs/public', runId)

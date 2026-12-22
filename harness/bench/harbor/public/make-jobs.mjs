@@ -151,8 +151,10 @@ function armName(kind, version) {
 }
 
 function job(suiteName, suite, subset, kind, version, tasks) {
-  const arm = armName(kind, version)
-  const parts = ARMS[kind](version)
+  return jobFor(suiteName, suite, subset, armName(kind, version), ARMS[kind](version), tasks, {})
+}
+
+function jobFor(suiteName, suite, subset, arm, parts, tasks, env) {
   // Harbor names registry tasks with the dataset namespace, while suites.json
   // and the image map use the short name.
   const namespace = suite.dataset.name.split('/')[0]
@@ -186,7 +188,7 @@ function job(suiteName, suite, subset, kind, version, tasks) {
             plugins: parts.plugins,
           },
         },
-        env: { OPENCODE_API_KEY: '${OPENCODE_API_KEY}', BENCH_ARM: arm },
+        env: { OPENCODE_API_KEY: '${OPENCODE_API_KEY}', BENCH_ARM: arm, ...env },
       },
     ],
     datasets: [{ name: suite.dataset.name, ref: suite.dataset.ref, task_names: taskNames }],
@@ -196,8 +198,87 @@ function job(suiteName, suite, subset, kind, version, tasks) {
   return config
 }
 
+// ------------------------------------------------------------ factorial
+// Seven switches of the harness, each on or off, in a 2^(7-3) fractional
+// factorial design: 16 configurations instead of 128. A, B, C and D take all
+// 16 combinations; E = ABC, F = BCD and G = ACD. That is a resolution IV
+// design: no switch's main effect is confounded with another switch or with a
+// two-switch interaction, so each switch's effect on tokens, cost and pass
+// rate comes out of the same 16 configurations.
+// The switches need a harness that installs its own instructions and skills
+// (0.3.0 and later), so Harbor injects no skill in these arms.
+const FACTORS = [
+  ['plain', 'plain-style plugin'],
+  ['hygiene', 'workspace-hygiene instruction'],
+  ['routing', 'tool-routing instruction'],
+  ['measuring', 'measuring instruction'],
+  ['hint', "shell-guard's read and edit hint"],
+  ['skills', 'harness skills'],
+  ['agents', 'agents plugin (subagents)'],
+]
+
+function factorialDesign() {
+  const rows = []
+  for (let i = 0; i < 16; i += 1) {
+    // Levels as +1 / -1, A the slowest-changing switch.
+    const [a, b, c, d] = [8, 4, 2, 1].map((bit) => (i & bit ? 1 : -1))
+    rows.push([a, b, c, d, a * b * c, b * c * d, a * c * d])
+  }
+  return rows
+}
+
+function factorialParts(version, levels) {
+  const on = Object.fromEntries(FACTORS.map(([name], i) => [name, levels[i] === 1]))
+  const disabled = ['awf']
+  if (!on.plain) disabled.push('plain-style')
+  if (!on.agents) disabled.push('agents')
+  const instructions = [
+    on.hygiene && 'workspace-hygiene',
+    on.routing && 'tool-routing',
+    on.measuring && 'measuring',
+  ].filter(Boolean)
+  return {
+    on,
+    parts: {
+      plugins: [
+        {
+          package: '/opt/opencode-harness',
+          options: {
+            log: '/logs/agent/harness-metrics.jsonl',
+            disabled,
+            instructions: instructions.length ? instructions : false,
+            skills: on.skills,
+            plugins: { 'shell-guard': { hint: on.hint } },
+          },
+        },
+      ],
+      mounts: bundleMounts(imageFor(version)),
+      skills: [],
+      extra: [],
+    },
+  }
+}
+
+function versionAtLeast(version, floor) {
+  const a = version.split(/[.-]/).map((x) => Number.parseInt(x, 10) || 0)
+  const b = floor.split('.').map(Number)
+  for (let i = 0; i < b.length; i += 1) if ((a[i] ?? 0) !== b[i]) return (a[i] ?? 0) > b[i]
+  return true
+}
+
 const want = new Map()
 for (const [suiteName, suite] of Object.entries(spec.suites)) {
+  // The factorial runs on the ablation tasks, on the newest version.
+  const factorialVersion = spec.harnessVersions.at(-1)
+  if (suite.frozen?.length && suite.ablation?.length && suite.factorial !== false && versionAtLeast(factorialVersion, '0.3.0')) {
+    factorialDesign().forEach((levels, i) => {
+      const { on, parts } = factorialParts(factorialVersion, levels)
+      const arm = `factorial-${factorialVersion}-c${String(i + 1).padStart(2, '0')}`
+      const file = `${suiteName}-factorial-${arm}.json`
+      const env = { BENCH_FACTORS: JSON.stringify(on) }
+      want.set(file, `${JSON.stringify(jobFor(suiteName, suite, 'factorial', arm, parts, suite.ablation, env), null, 2)}\n`)
+    })
+  }
   const versions = spec.harnessVersions
   const latest = versions.at(-1)
   const subsets = [

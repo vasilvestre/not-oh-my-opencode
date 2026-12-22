@@ -126,6 +126,15 @@ for (const arm of arms) {
     inputPerPass: passes ? input.reduce((a, b) => a + b, 0) / passes : null,
     costMean: price ? mean(costs) : null,
     costPerPass: price && passes ? costs.reduce((a, b) => a + (b ?? 0), 0) / passes : null,
+    skillsLoaded: Object.fromEntries(
+      [...new Set(scored.flatMap((t) => Object.keys(t.tokens.skills ?? {})))].sort().map((n) => [
+        n,
+        { trials: scored.filter((t) => (t.tokens.skills?.[n] ?? 0) > 0).length, loads: scored.reduce((a, t) => a + (t.tokens.skills?.[n] ?? 0), 0) },
+      ]),
+    ),
+    toolsPerTrial: Object.fromEntries(
+      [...new Set(scored.flatMap((t) => Object.keys(t.tokens.tools ?? {})))].sort().map((n) => [n, mean(scored.map((t) => t.tokens.tools?.[n] ?? 0))]),
+    ),
     awf: {
       trialsUsingIt: scored.filter((t) => t.awf.runs > 0).length,
       reviewFailRounds: mean(scored.filter((t) => t.awf.reviewRounds !== null).map((t) => t.awf.reviewRounds)),
@@ -308,6 +317,32 @@ if (args.includes('--json')) {
           `| ${d.task} | ${showSpend(d.a)} | ${showSpend(d.b)} | ${d.diff >= 0 ? '+' : ''}${showSpend(d.diff)} | ${total ? pct(d.diff / total) : '–'} |`,
         )
       }
+    }
+  }
+  // Skills the agent loaded. A skill nobody loads costs its description in
+  // every request for nothing; one loaded often on tasks it does not help
+  // costs its whole body.
+  const skillArms = arms.filter((arm) => byArm.get(arm).some((t) => Object.keys(t.tokens.skills ?? {}).length))
+  if (skillArms.length) {
+    const names = new Set()
+    for (const arm of skillArms) for (const t of byArm.get(arm)) for (const n of Object.keys(t.tokens.skills ?? {})) names.add(n)
+    lines.push('')
+    lines.push('## Skills loaded')
+    lines.push('')
+    lines.push('Share of trials that loaded each skill, then loads per trial, and the pass rate of the trials that loaded it. A skill missing here was never loaded: its description is pure prompt cost.')
+    lines.push('')
+    lines.push(`| Skill | ${skillArms.join(' | ')} |`)
+    lines.push(`| --- | ${skillArms.map(() => '---:').join(' | ')} |`)
+    for (const name of [...names].sort()) {
+      const cells = skillArms.map((arm) => {
+        const scored = byArm.get(arm).filter((t) => SCORED.has(t.outcome))
+        const loaded = scored.filter((t) => (t.tokens.skills?.[name] ?? 0) > 0)
+        if (!loaded.length) return '–'
+        const loads = mean(scored.map((t) => t.tokens.skills?.[name] ?? 0))
+        const passed = loaded.filter((t) => t.pass).length
+        return `${pct(loaded.length / scored.length)} · ${fmt(loads, 2)} · ${passed}/${loaded.length}`
+      })
+      lines.push(`| ${name} | ${cells.join(' | ')} |`)
     }
   }
   lines.push('')
