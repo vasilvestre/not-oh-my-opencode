@@ -40,7 +40,12 @@ COPY harness/package.json /opt/opencode-harness/package.json
 RUN cd /opt/opencode-harness \
  && npm install --omit=dev --no-package-lock --no-audit --no-fund \
  && npm cache clean --force
-COPY harness/index.js harness/README.md harness/instructions harness/skills /opt/opencode-harness/
+COPY harness/index.js harness/README.md /opt/opencode-harness/
+# COPY puts a source directory's contents into the destination, not the
+# directory itself: each folder needs its own line, or the harness finds no
+# instructions/ and no skills/ and its setup fails at run time.
+COPY harness/instructions/ /opt/opencode-harness/instructions/
+COPY harness/skills/ /opt/opencode-harness/skills/
 COPY plugins/ /tmp/local-plugins/
 RUN set -eu; \
     for dir in /tmp/local-plugins/opencode-*; do \
@@ -94,6 +99,9 @@ RUN set -eu; \
     awf workflow list --format json | jq -e 'any(.[]; .name == "(global)" and (.workflows | index("ask-pr")) != null and (.workflows | index("squash-pr")) != null)' >/dev/null; \
     test "$(find /opt/opencode/skills -mindepth 1 -maxdepth 1 -type d | wc -l)" -ge 1; \
     for skill in /opt/opencode/skills/*/; do test -f "$skill/SKILL.md"; done; \
+    test -d /opt/opencode-harness/instructions; \
+    test -n "$(find /opt/opencode-harness/skills -mindepth 2 -maxdepth 2 -name SKILL.md)"; \
+    node --input-type=module -e "import fs from 'node:fs'; import('/opt/opencode-harness/index.js').then((m) => { if (m.loadSkills().length === 0) { console.error('harness loads no skill'); process.exit(1); } for (const id of m.DEFAULT_INSTRUCTIONS ?? []) { if (!fs.existsSync(m.INSTRUCTIONS_DIR + '/' + id + '.md')) { console.error('missing instruction ' + id); process.exit(1); } } })"; \
     node -e "const fs = require('fs'); const deps = Object.keys(JSON.parse(fs.readFileSync('/opt/opencode-harness/package.json', 'utf8')).dependencies).filter((n) => n.startsWith('@vasilvestre/opencode-') && n !== '@vasilvestre/opencode-plugin-kit'); import('/opt/opencode-harness/index.js').then((m) => { const n = Object.keys(m.registry).length; if (n === 0 || n !== deps.length) { console.error('registry has ' + n + ' plugins, package lists ' + deps.length); process.exit(1); } })"; \
     rtk --version; \
     gh --version | head -n 1; \
