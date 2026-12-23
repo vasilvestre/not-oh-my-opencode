@@ -2,7 +2,7 @@
 
 ## OVERVIEW
 
-Nine self-contained skill directories plus `README.md`; the skills.sh CLI installs them, and `install.mjs` never does.
+Ten self-contained skill directories plus `README.md`; the skills.sh CLI installs them, and `install.mjs` never does.
 
 ## STRUCTURE
 
@@ -13,6 +13,7 @@ skills/
 ├── coding-agent-sessions/  references/ plus a Python package under scripts/agent_sessions/
 ├── debugging/              references/, including references/scripts/*.mjs
 ├── git-master/             SKILL.md only
+├── git-semver/             SKILL.md only
 ├── init-deep/              SKILL.md only
 ├── opencode-db-query/      scripts/query.py
 ├── remove-ai-slops/        scripts/typescript/ and references/

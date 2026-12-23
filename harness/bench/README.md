@@ -28,8 +28,8 @@ A task declares a `kind` and, for a component task, a `component`.
 | `base` | none | none | all disabled or stubbed |
 | `only-<component>` for a plugin | local harness with every registry plugin disabled except `<component>` | none | all disabled or stubbed, plus the task `mcp` servers |
 | `only-<component>` for a skill | none | only `skills/<component>` | all disabled or stubbed, plus the task `mcp` servers |
-| `harness` | local harness with all 13 plugins | all 9 skills | all disabled or stubbed, plus the task `mcp` servers |
-| `harness-<version>` | published harness `<version>` from npm, all 13 plugins | all 9 skills | all disabled or stubbed, plus the task `mcp` servers |
+| `harness` | local harness with all 13 plugins | all 10 skills | all disabled or stubbed, plus the task `mcp` servers |
+| `harness-<version>` | published harness `<version>` from npm, all 13 plugins | all 10 skills | all disabled or stubbed, plus the task `mcp` servers |
 | `agents` | `@vasilvestre/opencode-agents` only | none | all disabled or stubbed, plus the task `mcp` servers |
 
 A task with `kind: plugin` or `kind: skill` runs `base`, `only-<component>` and `harness`. A task with `kind: generic` runs `base` and `harness`. A task with `kind: agents` runs `base`, `agents` and `harness`, so one table prices the Markdown agents against the whole plugin and skill batch.
@@ -108,7 +108,7 @@ Task `mcp` servers override the ambient stubs, so a task can enable one server f
 
 ## Current tasks
 
-`node harness/bench/run.mjs --list` prints every task and its arms. The set covers 12 of the 13 plugins and 8 of the 9 skills; `ultrawork` has no task yet. One `agents` task prices the Markdown agents and the instruction files:
+`node harness/bench/run.mjs --list` prints every task and its arms. The set covers 12 of the 13 plugins and 8 of the 10 skills; `git-semver` and `ultrawork` have no task yet. One `agents` task prices the Markdown agents and the instruction files:
 
 | Component | Kind | Task(s) | Main check |
 | --- | --- | --- | --- |

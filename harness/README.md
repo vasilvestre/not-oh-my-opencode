@@ -88,14 +88,14 @@ Each plugin README documents its own options.
 
 The harness ships copies of the root `instructions/` and `skills/` folders.
 
-- **Instructions**: `true` or absent adds the three default rule files, `workspace-hygiene`, `tool-routing` and `measuring`, to every session through the `context` hook. Pass an array of ids to choose your own set, for example `["workspace-hygiene", "tool-routing", "measuring", "git-workflow"]`. Pass `false` to add none.
-- **Skills**: `true` or absent registers the 9 skills in `skills/`. A skill whose id already exists is left alone, so a copy installed by skills.sh wins and never duplicates. Pass `false` or an array of ids to narrow the set.
+- **Instructions**: `true` or absent adds `workspace-hygiene` and `measuring` to every session through the `context` hook, plus `tool-routing` when `shell-guard` is disabled or fails to load, because that plugin enforces most of its rules in code. Pass an array of ids to choose your own set, for example `["workspace-hygiene", "measuring", "github"]`. The array replaces the defaults. `github` is opt-in: it tells the agent to use `gh`, never `webfetch`, on GitHub. Pass `false` to add none.
+- **Skills**: `true` or absent registers the 10 skills in `skills/`. A skill whose id already exists is left alone, so a copy installed by skills.sh wins and never duplicates. Pass `false` or an array of ids to narrow the set.
 
 ```json
 {
   "package": "@vasilvestre/opencode-harness",
   "options": {
-    "instructions": ["workspace-hygiene", "tool-routing", "measuring", "git-workflow"],
+    "instructions": ["workspace-hygiene", "measuring", "github"],
     "skills": ["debugging", "git-master"]
   }
 }

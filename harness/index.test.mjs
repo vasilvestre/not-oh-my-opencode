@@ -4,6 +4,7 @@ import test, { after } from 'node:test'
 
 import {
   DEFAULT_INSTRUCTIONS,
+  defaultInstructions,
   loadSkills,
   registry,
   setupInstructions,
@@ -71,11 +72,11 @@ test('a throwing plugin is skipped and the others still set up', async () => {
   assert.match(warnings[0], /bad failed to set up: boom/)
 })
 
-test('setupInstructions registers the three default instruction files once per context', async () => {
+test('setupInstructions registers the default instruction files once per context', async () => {
   const ctx = {}
   const hooks = []
   ctx.session = { hook: async (name, fn) => hooks.push([name, fn]) }
-  const count = await setupInstructions(ctx)
+  const count = await setupInstructions(ctx, true, ['shell-guard'])
   assert.equal(count, DEFAULT_INSTRUCTIONS.length)
   assert.equal(hooks.length, 1)
   assert.equal(hooks[0][0], 'context')
@@ -91,16 +92,31 @@ test('setupInstructions registers the three default instruction files once per c
   }
 })
 
+test('tool-routing loads by default only when shell-guard does not run', async () => {
+  assert.equal(defaultInstructions(['shell-guard']).includes('tool-routing'), false)
+  assert.equal(defaultInstructions([]).includes('tool-routing'), true)
+  const guard = (setup) => ({ 'shell-guard': { id: 'shell-guard', setup } })
+  const original = console.warn
+  console.warn = () => {}
+  try {
+    assert.deepEqual(await setupPlugins(guard(async () => {}), { options: {} }), ['shell-guard'])
+    assert.deepEqual(await setupPlugins(guard(async () => {}), { options: { disabled: ['shell-guard'] } }), [])
+    assert.deepEqual(await setupPlugins(guard(async () => { throw new Error('boom') }), { options: {} }), [])
+  } finally {
+    console.warn = original
+  }
+})
+
 test('setupInstructions accepts a chosen list and skips when disabled', async () => {
   const ctx = { session: { hook: async () => {} } }
-  assert.equal(await setupInstructions(ctx, ['git-workflow']), 1)
+  assert.equal(await setupInstructions(ctx, ['tool-routing'], ['shell-guard']), 1)
   assert.equal(await setupInstructions(ctx, false), 0)
   assert.equal(await setupInstructions({}), 0)
 })
 
 test('loadSkills reads the bundled skill directories', () => {
   const skills = loadSkills()
-  assert.equal(skills.length, 9)
+  assert.equal(skills.length, 10)
   const ultrawork = skills.find((skill) => skill.id === 'ultrawork')
   assert.equal(ultrawork.name, 'ultrawork')
   assert.match(ultrawork.description, /subagents/)
@@ -126,7 +142,7 @@ test('setupSkills adds bundled skills without replacing an existing id', async (
       },
     },
   }
-  assert.equal(await setupSkills(ctx), 8)
+  assert.equal(await setupSkills(ctx), 9)
   assert.equal(
     added.some((skill) => skill.id === 'ultrawork'),
     false,

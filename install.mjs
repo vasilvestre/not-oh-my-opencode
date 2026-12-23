@@ -263,8 +263,7 @@ ${pluginLines}
   ],
   "instructions": [
     "${path.join(ROOT, 'instructions/workspace-hygiene.md')}",
-    "${path.join(ROOT, 'instructions/tool-routing.md')}",
-    "${path.join(ROOT, 'instructions/measuring.md')}"
+${names.includes('opencode-shell-guard') ? '' : `    "${path.join(ROOT, 'instructions/tool-routing.md')}",\n`}    "${path.join(ROOT, 'instructions/measuring.md')}"
   ]`)
 
   if (!interactive) {

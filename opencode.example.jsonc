@@ -6,8 +6,7 @@
   ],
   "instructions": [
     "./instructions/workspace-hygiene.md",
-    "./instructions/tool-routing.md",
-    "./instructions/git-workflow.md"
+    "./instructions/measuring.md"
   ],
   "plugins": [
     "@vasilvestre/opencode-plain-style",

@@ -4,7 +4,7 @@ A harness on a harness, built for OpenCode v2, that works.
 
 This project is not built by the OpenCode team and is not affiliated with it in any way.
 
-[![skills.sh](https://img.shields.io/badge/skills.sh-9_skills-blue)](https://skills.sh/vasilvestre/not-oh-my-opencode)
+[![skills.sh](https://img.shields.io/badge/skills.sh-10_skills-blue)](https://skills.sh/vasilvestre/not-oh-my-opencode)
 
 Each plugin lives in its own repository, linked here as a Git submodule under `plugins/`. Every one publishes alone on npm. `install.mjs` links the submodules into your OpenCode config directory, so you can run the latest code without waiting for a release. Its `--files` mode copies the agents and commands there instead.
 
@@ -54,12 +54,12 @@ are files only.
 ```
 agents/        12 agents (orchestrator, explore, librarian, reviewer, ...)
 commands/      6 slash commands
-instructions/  5 instruction files (workspace hygiene, tool routing, Atlassian, git, measuring)
-skills/        9 skills, each a directory with a SKILL.md
+instructions/  4 instruction files (workspace hygiene, tool routing, measuring, GitHub)
+skills/        10 skills, each a directory with a SKILL.md
 ```
 
 Most skills are forks of the ones in `oh-my-openagent`, rewritten for OpenCode
-v2 and tested here; `resumable-work` is original to this repository. See
+v2 and tested here; `resumable-work` and `git-semver` are original to this repository. See
 [skills/README.md](skills/README.md) for the tool mapping.
 
 They install through the [skills.sh](https://skills.sh/vasilvestre/not-oh-my-opencode)
@@ -249,11 +249,12 @@ Then reference the instruction files in `opencode.jsonc`:
 {
   "instructions": [
     "./instructions/workspace-hygiene.md",
-    "./instructions/tool-routing.md",
     "./instructions/measuring.md"
   ]
 }
 ```
+
+Add `./instructions/tool-routing.md` when `opencode-shell-guard` is not installed, and `./instructions/github.md` when you work on GitHub.
 
 `workspace-hygiene.md` keeps scratch files out of the project root. Notes,
 summaries and memory files go to `.agents/scratch/`, which stays out of version control.

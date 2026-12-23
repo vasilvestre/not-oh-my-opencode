@@ -1,6 +1,6 @@
 # instructions
 
-Five rule files. OpenCode loads them into every session and keeps them in the
+Four rule files. OpenCode loads them into every session and keeps them in the
 system prompt, unlike a command, which runs once.
 
 ## Install
@@ -15,7 +15,6 @@ cp instructions/[!R]*.md ~/.config/opencode/instructions/
 {
   "instructions": [
     "./instructions/workspace-hygiene.md",
-    "./instructions/tool-routing.md",
     "./instructions/measuring.md"
   ]
 }
@@ -27,19 +26,21 @@ A file that is copied but not listed does nothing.
 
 | File | Rule it enforces |
 | --- | --- |
-| `workspace-hygiene.md` | Scratch files go to `.omo/`, never to the project root |
-| `git-workflow.md` | Conventional Commits, semantic versioning, branch names |
-| `atlassian-mcp.md` | Read Jira and Confluence freely, write only after approval |
-| `tool-routing.md` | Use `gh` for GitHub, the read tool for files, a workdir instead of `cd`, `--archived` for scripted runs |
-| `measuring.md` | Measure cost and speed with `ccusage` and `hyperfine`, never assert them |
+| `workspace-hygiene.md` | Scratch files go to `.agents/scratch/`, never to the project root |
+| `tool-routing.md` | Use the read and grep tools, a workdir instead of `cd`, and cut long output |
+| `github.md` | Optional. Use `gh` for GitHub, never `webfetch` |
+| `measuring.md` | Never state a speed or a cost that was not measured |
 
 ## Which ones to load
 
-`install.mjs` prints `workspace-hygiene.md`, `tool-routing.md` and
-`measuring.md`. `git-workflow.md` and `atlassian-mcp.md` apply only to some
-projects, so load them yourself:
+`workspace-hygiene.md` and `measuring.md` fit every project. Load
+`tool-routing.md` only when `opencode-shell-guard` is not installed: the plugin
+enforces most of its rules in code. The harness makes that choice itself.
 
-- `git-workflow.md` when the project publishes versions.
-- `atlassian-mcp.md` only when an Atlassian MCP server is configured.
+`github.md` is never loaded by default, because not every project lives on
+GitHub. List it when yours does.
+
+Release rules are a skill, [`git-semver`](../skills/git-semver/SKILL.md), so
+they cost their full text only when a release needs them.
 
 See the parent [README](../README.md) for the project overview.
