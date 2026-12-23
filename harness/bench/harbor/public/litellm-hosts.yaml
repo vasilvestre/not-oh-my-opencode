@@ -2,3 +2,8 @@ services:
   main:
     extra_hosts:
       - "dots-perso.taild8ab20.ts.net:100.112.49.105"
+    # Every trial downloads its tools. With one resolver, a single lost DNS
+    # reply fails the install, so give Docker a second one to try.
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
