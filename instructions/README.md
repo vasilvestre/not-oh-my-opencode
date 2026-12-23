@@ -28,7 +28,7 @@ A file that is copied but not listed does nothing.
 | --- | --- |
 | `workspace-hygiene.md` | Scratch files go to `.agents/scratch/`, never to the project root |
 | `tool-routing.md` | Use `gh` for GitHub, the read tool for files, a workdir instead of `cd`, `--archived` for scripted runs |
-| `measuring.md` | Measure cost and speed with `ccusage` and `hyperfine`, never assert them |
+| `measuring.md` | Never state a speed or a cost that was not measured |
 
 ## Which ones to load
 

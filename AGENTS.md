@@ -94,6 +94,7 @@ There is no `package.json` at the root. CI runs `check.mjs`, every plugin test, 
 
 ## NOTES
 
+- What a session cost: `npx ccusage opencode daily --json`. What the plugins did: `node measure.mjs --days 7`, and add `--lint ../opencode-lint/out/report.json` for the shell commands to fix. The plugins log only with `"log": true` on the harness or on a plugin. Pass `log: false` in tests, so they do not write to the shared metrics file.
 - `showcase.mjs --meta` prints the GitHub description and topics.
 - 15 plugins sit under `plugins/`; the harness mounts 14. `opencode-background-resumer` is deprecated on OpenCode v2.4+. `opencode-agents` registers the Markdown agents and commands and the harness mounts it. The harness also ships copies of `instructions/` and `skills/` and registers them, so one harness entry installs the whole bundle. `check.mjs` verifies that the copies in `plugins/opencode-agents/` and `harness/` match the root folders byte for byte.
 - `apps/opencode-settings-ui` is a companion submodule. `install.mjs` ignores `apps/`.
