@@ -92,6 +92,15 @@ The report opens with a **scoreboard**: one row per arm, ranked by score. The sc
 
 `run.mjs … --model provider/model` runs any subset on another model than `suites.json`'s, for example a free one. The run keeps its own copy of each job under `<run-dir>/configs/`, with that model for the agent and for the AWF worker in the routing instruction, and `run.json` records it. A resumed run keeps its model and refuses another. Reports and the leaderboard show the model, so each model forms its own series. A weaker model also leaves more room for the harness to raise the pass rate. Recalibrate first: the frozen list was picked for the default model.
 
+## Sharing the machine between runs
+
+Inside one run, `--job-concurrency N` runs N jobs at once and splits `concurrentTrials` between them. Two runs started side by side, say one model each, still add up. `--slots N` instead takes places from a pool of N shared by every run started with `--slots` on the machine: each place runs one job, one trial at a time, so N trials run in total whichever run they belong to, and a run that ends hands its places to the others. Lock files under `jobs/public/.slots/` hold the places; one whose process died is reclaimed, and the places are freed on exit or Ctrl-C.
+
+```bash
+node harness/bench/harbor/public/run.mjs tb21-hard main --model litellm/muse-ember-1.1 --tasks ablation --slots 4 --run-id muse-038-short &
+node harness/bench/harbor/public/run.mjs tb21-hard main --model litellm/subq-savant-1.4-free --tasks ablation --slots 4 --run-id subq-038-short &
+```
+
 ## Part of the tasks
 
 `run.mjs … --tasks ablation` runs a subset on the suite's 10 short tasks instead of the whole frozen list, and `--tasks a,b,c` on the tasks named. It costs a fraction of a full run and suits what converges with few tasks: cost and tokens per solve, agent time, AWF's overhead, a weak model. A pass-rate verdict needs the whole frozen list. `run.json` records the task set, a resumed run refuses another one, and reports file the run as its own series, for example `main (ablation)`, so the leaderboard never ranks it with full runs.
