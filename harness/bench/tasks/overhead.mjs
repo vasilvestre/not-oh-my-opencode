@@ -26,6 +26,7 @@ const SKILLS = [
   'coding-agent-sessions',
   'debugging',
   'git-master',
+  'git-semver',
   'init-deep',
   'opencode-db-query',
   'remove-ai-slops',

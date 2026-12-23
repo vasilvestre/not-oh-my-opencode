@@ -12,7 +12,7 @@
 //       "log": true,
 //       "disabled": ["lsp-suggest"],
 //       "plugins": { "mcp-lazy": { "defer": "all" } },
-//       "instructions": ["workspace-hygiene", "git-workflow"],
+//       "instructions": ["workspace-hygiene", "measuring"],
 //       "skills": false
 //     } }
 //
@@ -94,19 +94,27 @@ export async function setupPlugins(plugins, ctx) {
     }
   }
   log('setup', { enabled: enabled.length, disabled: [...disabled] })
+  return enabled
 }
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const INSTRUCTIONS_DIR = path.join(HERE, 'instructions')
 export const SKILLS_DIR = path.join(HERE, 'skills')
 
-// The installer prints these three. git-workflow and atlassian-mcp apply only
-// to some projects, so they stay opt-in through the instructions option.
-export const DEFAULT_INSTRUCTIONS = ['workspace-hygiene', 'tool-routing', 'measuring']
+export const DEFAULT_INSTRUCTIONS = ['workspace-hygiene', 'measuring']
+// shell-guard enforces the shell rules in code, so their text is worth its
+// tokens only when that plugin does not run.
+export const WITHOUT_SHELL_GUARD = ['tool-routing']
 
-function instructionTexts(selection = true) {
+export function defaultInstructions(enabledPlugins = []) {
+  return enabledPlugins.includes('shell-guard')
+    ? DEFAULT_INSTRUCTIONS
+    : [...DEFAULT_INSTRUCTIONS, ...WITHOUT_SHELL_GUARD]
+}
+
+function instructionTexts(selection, enabledPlugins) {
   if (selection === false) return []
-  const names = Array.isArray(selection) ? selection : DEFAULT_INSTRUCTIONS
+  const names = Array.isArray(selection) ? selection : defaultInstructions(enabledPlugins)
   const texts = []
   for (const name of names) {
     const id = String(name).replace(/\.md$/, '')
@@ -165,8 +173,8 @@ export function loadSkills(selection = true) {
   return out
 }
 
-export async function setupInstructions(ctx, selection = true) {
-  const texts = instructionTexts(selection)
+export async function setupInstructions(ctx, selection = true, enabledPlugins = []) {
+  const texts = instructionTexts(selection, enabledPlugins)
   if (texts.length === 0 || typeof ctx?.session?.hook !== 'function') return 0
   await ctx.session.hook('context', (event) => {
     if (!Array.isArray(event?.system)) return
@@ -193,9 +201,9 @@ export async function setupSkills(ctx, selection = true) {
 export default {
   id: 'vasilvestre.opencode-harness',
   async setup(ctx) {
-    await setupPlugins(registry, ctx)
+    const enabled = await setupPlugins(registry, ctx)
     const options = ctx.options ?? {}
-    await setupInstructions(ctx, options.instructions)
+    await setupInstructions(ctx, options.instructions, enabled)
     await setupSkills(ctx, options.skills)
   },
 }

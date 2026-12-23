@@ -26,7 +26,7 @@ A local A/B benchmark that measures each OpenCode plugin and skill in this repos
 - A deterministic task check decides pass or fail. No model judges another model.
 - The `base` arm loads no plugins and no skills.
 - The `only-<component>` arm loads the target plugin with every other registry plugin disabled, or only `skills/<component>` for a skill.
-- The `harness` arm loads all 13 plugins and all 9 skills.
+- The `harness` arm loads all 13 plugins and all 10 skills.
 - `--harness-versions 0.2.5,0.2.6` replaces that arm with one `harness-<version>` arm per published package, installed under ignored `.versions/` with dependencies pinned by `npm install --before=<publish date>`.
 - Skills stay local for every arm: no npm package carries this repository's skills.
 - A `kind: agents` task runs `base`, `agents` and `harness`. The `agents` arm loads `plugins/opencode-agents` plus the three `instructions/*.md` files, copied into the replica and referenced by absolute path.

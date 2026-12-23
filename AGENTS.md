@@ -5,7 +5,7 @@
 
 ## OVERVIEW
 
-A showcase of OpenCode v2 bricks: 12 agents, 6 commands, 5 instruction files, 9 skills, 15 plugin submodules, and the `@vasilvestre/opencode-harness` package that mounts 14 of the plugins and registers the agents, commands, instructions and skills as one. `harness/bench/` holds a local A/B benchmark for the bricks. It holds what cannot ship as npm packages, links what can, and points at them.
+A showcase of OpenCode v2 bricks: 12 agents, 6 commands, 3 instruction files, 10 skills, 15 plugin submodules, and the `@vasilvestre/opencode-harness` package that mounts 14 of the plugins and registers the agents, commands, instructions and skills as one. `harness/bench/` holds a local A/B benchmark for the bricks. It holds what cannot ship as npm packages, links what can, and points at them.
 
 ## STRUCTURE
 
@@ -13,8 +13,8 @@ A showcase of OpenCode v2 bricks: 12 agents, 6 commands, 5 instruction files, 9 
 .
 ├── agents/            12 agents, Markdown plus YAML frontmatter
 ├── commands/          6 slash commands
-├── instructions/      5 rule files, loaded through opencode.jsonc
-├── skills/            9 skills, one directory each, installed by the skills.sh CLI
+├── instructions/      3 rule files, loaded through opencode.jsonc
+├── skills/            10 skills, one directory each, installed by the skills.sh CLI
 ├── plugins/           15 Git submodules, one per plugin
 ├── apps/              companion submodules, not plugins
 ├── harness/           package @vasilvestre/opencode-harness, mounts 14 plugins
@@ -44,7 +44,7 @@ A showcase of OpenCode v2 bricks: 12 agents, 6 commands, 5 instruction files, 9 
 | Build or run the Harbor suites | `harness/bench/harbor/README.md` | Docker image, generated `*-noawf` suites, public tooling |
 | Change the published page | `site/build.mjs` | Generates it from this repository, no content of its own |
 | Change a plugin | Its own repository | The submodule stays a submodule |
-| See the commit style | `git log -n 5` | Conventional Commits, see `instructions/git-workflow.md` |
+| See the commit style | `git log -n 5` | Conventional Commits, see Conventions below |
 
 ## CONVENTIONS
 
@@ -102,7 +102,7 @@ There is no `package.json` at the root. CI runs `check.mjs`, every plugin test, 
 - A skill folder ships as a whole. Anything you leave in `skills/<name>/` gets published with it, so keep notes and scratch files out of it.
 - `install.mjs` does not install skills: the skills.sh CLI copies into `~/.agents/skills/`, which OpenCode reads. A local edit reaches your machine only after `git push` and `npx skills update`.
 - `install.mjs` prints `./plugins/<name>` as the config value, because it creates symlinks inside the config directory. `opencode.example.jsonc` lists the npm package names instead. Both forms work; do not mix them.
-- `opencode.example.jsonc` and `install.mjs` each list three instruction files: the config loads `git-workflow.md`, the installer prints `measuring.md`, and the rest match. Load `atlassian-mcp.md` only when that MCP server is configured.
+- `opencode.example.jsonc`, `install.mjs` and the harness load `workspace-hygiene` and `measuring`. They add `tool-routing` only when `opencode-shell-guard` is absent.
 - One command names an `agent`, `/ultrawork` uses `orchestrator`, which ships in the same package. Every other command runs under the session agent and model.
 - `plugins/opencode-hashline-edit/dist/` is build output committed in the submodule. Do not edit it; rebuild it with `npx tsc`.
 - OpenCode v2 runs no language server: it drops the `lsp` config key and exposes no `lsp_*` tool. `plugins/opencode-lsp/` supplies PHP, Twig, Python, Rust and Go diagnostics plus PHP definition, references and hover.

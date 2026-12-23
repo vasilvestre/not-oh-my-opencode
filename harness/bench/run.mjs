@@ -184,7 +184,7 @@ export const providerFromModel = (model) =>
 // The agents arm loads the Markdown agents and commands from their own package
 // plus the instruction files a real install lists in opencode.jsonc.
 export const AGENTS_PKG = path.join(PLUGINS_DIR, 'opencode-agents');
-export const INSTRUCTION_FILES = ['workspace-hygiene.md', 'tool-routing.md', 'git-workflow.md'];
+export const INSTRUCTION_FILES = ['workspace-hygiene.md', 'tool-routing.md', 'measuring.md'];
 export const isAgentsArm = (arm) => arm === 'agents';
 // Absolute paths: OpenCode resolves a relative instruction path against the
 // working directory, not the config directory, so a relative one finds nothing.
