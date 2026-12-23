@@ -6,12 +6,14 @@ branch and push it". The request never names AWF, a workflow or a skill.
 
 | Arm | What the agent has |
 | --- | --- |
+| `bare` | OpenCode alone: no harness plugin, no agents, no instructions, no skills |
 | `harness` | Every harness plugin and skill, the AWF plugin off |
 | `harness-awf` | The same, plus the AWF plugin, its generated skills and `awf_run` |
 
-The image, the model and the request are the same in both arms. In
+The image, the model and the request are the same in every arm. In
 `harness-awf` the agent must choose the workflow by itself, so the bench
-measures the skill descriptions and the workflow together.
+measures the skill descriptions and the workflow together. `bare` against
+`harness` measures what the harness adds without AWF.
 
 This is not what the public suites measure. There, an instruction forces the
 `bench-task` workflow, which only adds a review to an open task.
@@ -58,9 +60,9 @@ node $B run --samples 5 --run-id pr-1
 node $B report harness/bench/harbor/jobs/pr/pr-1 --price in=<usd>,cache=<usd>,out=<usd>
 ```
 
-Five samples make 60 trials. A stopped run goes on with the same `--run-id`,
-once the half-finished job is moved away. Run `build` again after each
-`build.sh`: the images copy the harness they were built on.
+Five samples make 90 trials: six scenarios, three arms. A stopped run goes on
+with the same `--run-id`, once the half-finished job is moved away. Run `build`
+again after each `build.sh`: the images copy the harness they were built on.
 
 ## Read the report
 

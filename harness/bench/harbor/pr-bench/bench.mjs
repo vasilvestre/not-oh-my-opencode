@@ -6,7 +6,7 @@
 //   node bench.mjs run [--samples N] [--arms a,b] [--scenarios a,b] [--run-id ID] [--model M] [--concurrency N]
 //   node bench.mjs report RUN_DIR [--price in=USD,cache=USD,out=USD] [--json]
 //
-// Both arms get the same image, model and request, which never names AWF.
+// Every arm gets the same image, model and request, which never names AWF.
 // They differ in one option: the harness mounts the AWF plugin, or not.
 import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -38,6 +38,7 @@ const AWF = {
   stateDir: '/logs/agent/awf-state',
 }
 const ARMS = {
+  bare: null,
   harness: { disabled: ['awf'] },
   'harness-awf': { plugins: { awf: AWF } },
 }
@@ -172,7 +173,7 @@ function jobFor(arm, scenarios, model, concurrency) {
           opencode_config: {
             permissions: ['read', 'glob', 'grep', 'list', 'edit', 'write', 'shell', 'mcp.use'].map((action) => ({ action, resource: '*', effect: 'allow' })),
             policies: [{ action: 'mcp.use', resource: '*', effect: 'allow' }],
-            plugins: [{ package: '/opt/opencode-harness', options: { log: '/logs/agent/harness-metrics.jsonl', ...ARMS[arm] } }],
+            plugins: ARMS[arm] === null ? [] : [{ package: '/opt/opencode-harness', options: { log: '/logs/agent/harness-metrics.jsonl', ...ARMS[arm] } }],
             ...(providers ? { providers } : {}),
           },
         },
@@ -190,7 +191,7 @@ function run() {
   const scenarios = flag('scenarios', known.join(',')).split(',')
   const samples = Number(flag('samples', 5))
   const model = flag('model', spec.model)
-  for (const arm of arms) if (!ARMS[arm]) die(`unknown arm ${arm}: ${Object.keys(ARMS).join(', ')}`)
+  for (const arm of arms) if (!(arm in ARMS)) die(`unknown arm ${arm}: ${Object.keys(ARMS).join(', ')}`)
   for (const name of scenarios) if (!known.includes(name)) die(`unknown scenario ${name}: ${known.join(', ')}`)
   if (!Number.isInteger(samples) || samples < 1) die('--samples must be a positive integer')
   sync(true)
@@ -308,13 +309,20 @@ export function summarize(trials, price) {
       falseDone: list.filter((t) => t.workflowDone && !t.pass).length,
     }
   }
-  const pair = (statistic) => {
-    const side = (arm) => L.groupBy(scored.filter((t) => t.arm === arm), (t) => t.task)
-    return L.pairedBootstrap(side('harness'), side('harness-awf'), statistic)
+  const names = Object.keys(arms).sort()
+  const paired = {}
+  for (let i = 0; i < names.length; i += 1) {
+    for (let j = i + 1; j < names.length; j += 1) {
+      const side = (arm) => L.groupBy(scored.filter((t) => t.arm === arm), (t) => t.task)
+      const pair = (statistic) => L.pairedBootstrap(side(names[i]), side(names[j]), statistic)
+      paired[`${names[j]} against ${names[i]}`] = {
+        pass: pair(L.passDelta),
+        tokens: pair(L.tokenRatio('input')),
+        tokensPerPass: pair(L.tokensPerPassRatio),
+        ...(price ? { costPerPass: pair(L.perPassRatio(cost)) } : {}),
+      }
+    }
   }
-  const paired = arms.harness && arms['harness-awf']
-    ? { pass: pair(L.passDelta), tokens: pair(L.tokenRatio('input')), tokensPerPass: pair(L.tokensPerPassRatio), ...(price ? { costPerPass: pair(L.perPassRatio(cost)) } : {}) }
-    : null
   return { arms, paired, unsupported: count(trials.flatMap((t) => t.unsupported)) }
 }
 
@@ -331,18 +339,20 @@ export function render(summary, manifest = {}) {
   const arms = Object.entries(summary.arms)
   const out = [
     `# Pull request bench: ${manifest.runId ?? ''}`, '',
-    `Model \`${manifest.model}\`, harness ${manifest.harness?.version ?? '?'} (${manifest.harness?.commit ?? '?'}). Both arms get the same request, which never names AWF.`, '',
+    `Model \`${manifest.model}\`, harness ${manifest.harness?.version ?? '?'} (${manifest.harness?.commit ?? '?'}). Every arm gets the same request, which never names AWF.`, '',
     '| Arm | Score | Tokens median | Tokens mean | Requests | Time | Token spread | Time spread | Timeouts | Dropped |' + (arms.some(([, a]) => a.cost !== null) ? ' Cost |' : ''),
     '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |' + (arms.some(([, a]) => a.cost !== null) ? ' ---: |' : ''),
     ...arms.map(([arm, a]) => `| ${arm} | ${a.passes}/${a.trials} (${pct(a.passes / a.trials)}) | ${k(a.tokensMedian)} | ${k(a.tokensMean)} | ${a.requestsMedian ?? '–'} | ${Math.round(a.secondsMedian)} s | ${pct(a.tokenSpread)} | ${pct(a.timeSpread)} | ${a.timeouts} | ${a.dropped} |${a.cost === null ? '' : ` $${a.cost.toFixed(4)} |`}`),
     '', 'Spread is the standard deviation over the mean, inside each scenario: lower is more regular.', '',
   ]
-  if (summary.paired) {
-    out.push('## harness-awf against harness', '', '| Measure | Value (95% CI) |', '| --- | ---: |',
-      `| Score | ${range(summary.paired.pass, 100, 1, ' pt')} |`,
-      `| Input tokens | ${range(summary.paired.tokens)}× |`,
-      `| Tokens per solve | ${range(summary.paired.tokensPerPass)}× |`,
-      ...(summary.paired.costPerPass ? [`| Cost per solve | ${range(summary.paired.costPerPass)}× |`] : []), '')
+  for (const [label, p] of Object.entries(summary.paired ?? {})) {
+    out.push(
+      `## ${label}`, '', '| Measure | Value (95% CI) |', '| --- | ---: |',
+      `| Score | ${range(p.pass, 100, 1, ' pt')} |`,
+      `| Input tokens | ${range(p.tokens)}× |`,
+      `| Tokens per solve | ${range(p.tokensPerPass)}× |`,
+      ...(p.costPerPass ? [`| Cost per solve | ${range(p.costPerPass)}× |`] : []), '',
+    )
   }
   const scenarios = [...new Set(arms.flatMap(([, a]) => Object.keys(a.scenarios)))].sort()
   out.push('## Per scenario', '', `| Scenario | ${arms.map(([arm]) => arm).join(' | ')} | AWF chosen | Workflow done |`, `| --- | ${arms.map(() => '---:').join(' | ')} | ---: | ---: |`)
