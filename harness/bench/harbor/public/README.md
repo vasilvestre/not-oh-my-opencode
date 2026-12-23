@@ -55,6 +55,7 @@ Each public task brings its own image. The harness arms mount the harness from t
 4. **Calibrate** on plain OpenCode, 3 samples per pool task: `node harness/bench/harbor/public/run.mjs tb21 calibrate`.
 5. **Freeze** the subset: `node harness/bench/harbor/public/calibrate.mjs tb21-hard harness/bench/harbor/jobs/public/<run-id> --write`. The default `cost` mode keeps every task except those whose median input exceeds `--max-input` (4M tokens), and prints the main run's token budget. `--mode headroom` keeps only the tasks plain OpenCode passes sometimes, the only ones that can show a pass-rate gain; it needs at least 8 of them. Commit `suites.json` and `jobs/`. After that, leave the frozen list alone: a new list cannot be compared with earlier records.
 6. **Measure** the frozen subset on `bare`, `harness` and `harness-awf`, `samples` per task and arm (3 on `tb21-hard`): `node harness/bench/harbor/public/run.mjs tb21-hard main`.
+   To follow a run, start `node harness/bench/harbor/public/live.mjs` and open <http://127.0.0.1:8790/>. It lists every run on this machine, shows the outcome of each trial so far and what each agent is doing, and refreshes every 5 seconds. It only reads, it listens on 127.0.0.1, and it is never published. Each run shows the peak context, agent time and tokens of every trial and task. Add `--price <model>:in=<usd>,cache=<usd>,out=<usd>`, once per model, to see the cost. A run in progress gets no verdict: half a run says nothing about an arm. When it ends, its analysis page shows what `report.mjs` computes, and `effects.mjs` for a factorial run.
 6b. **Ablate** on the short frozen tasks listed under `ablation` in `suites.json`: `harness`, `harness-no-hint` and `harness-no-plain-style`, `ablationSamples` each: `node harness/bench/harbor/public/run.mjs tb21-hard ablation`, then `report.mjs … --baseline harness`. A fixed prompt difference shows with few trials on short tasks, so the ablation stays cheap.
 7. **Report**: `node harness/bench/harbor/public/report.mjs harness/bench/harbor/jobs/public/<run-id> --price in=<usd>,cache=<usd>,out=<usd> --record`. Commit `results/history.jsonl`, then `node harness/bench/harbor/public/leaderboard.mjs` shows every recorded run.
 
@@ -162,6 +163,8 @@ With 15 frozen tasks and 5 samples per arm, each arm has 75 trials. A pass-rate 
 | `board.mjs` | Reads the history, attaches the verdicts, calls `board.wasm`; used by `leaderboard.mjs` and `site/build.mjs` |
 | `board/` | Blood sources, `board.wasm`, and the pages' script and style |
 | `board.test.mjs` | Checks the tables and pages on synthetic records |
+| `live.mjs` | Local pages that follow the runs of this machine |
+| `live.test.mjs` | Checks the live pages on a synthetic run |
 | `lib.mjs` | Trial parsing and statistics |
 | `selftest.mjs` | Checks the tooling on synthetic trials |
 | `results/history.jsonl` | One line per recorded report |

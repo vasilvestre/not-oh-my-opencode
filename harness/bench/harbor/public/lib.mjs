@@ -323,6 +323,15 @@ export function parseTrial(trialDir) {
   }
 }
 
+// Prices are dollars per million tokens: `in=<usd>,cache=<usd>,out=<usd>`.
+export const parsePrice = (text) =>
+  text ? Object.fromEntries(text.split(',').map((kv) => kv.split('=')).map(([key, value]) => [key, Number(value)])) : null
+
+export const trialCost = (t, price) =>
+  price && Number.isFinite(t.tokens.rawInput)
+    ? (t.tokens.rawInput * (price.in ?? 0) + t.tokens.cacheRead * (price.cache ?? 0) + t.tokens.output * (price.out ?? 0)) / 1e6
+    : null
+
 // ----------------------------------------------------------------- statistics
 
 export function wilson(passes, n, z = 1.96) {

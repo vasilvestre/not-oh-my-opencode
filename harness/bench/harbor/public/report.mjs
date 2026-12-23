@@ -18,12 +18,14 @@ import {
   mean,
   nonInferiority,
   pairedBootstrap,
+  parsePrice,
   parseTrial,
   passDelta,
   quantile,
   tokenRatio,
   perPassRatio,
   tokensPerPassRatio,
+  trialCost,
   wilson,
 } from './lib.mjs'
 
@@ -42,19 +44,8 @@ if (roots.length === 0) {
   process.exit(2)
 }
 
-const price = flag('--price')
-  ? Object.fromEntries(
-      flag('--price')
-        .split(',')
-        .map((kv) => kv.split('='))
-        .map(([k, v]) => [k, Number(v)]),
-    )
-  : null
-const cost = (t) =>
-  price && Number.isFinite(t.tokens.rawInput)
-    ? ((t.tokens.rawInput * (price.in ?? 0) + t.tokens.cacheRead * (price.cache ?? 0) + t.tokens.output * (price.out ?? 0)) /
-      1e6)
-    : null
+const price = parsePrice(flag('--price'))
+const cost = (t) => trialCost(t, price)
 
 const trials = findTrials(roots).map(parseTrial)
 if (trials.length === 0) {

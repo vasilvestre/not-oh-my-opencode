@@ -38,6 +38,7 @@ public/                         Terminal-Bench 2.1 public suites
 | `public/selftest.mjs` | Checks the public tooling on synthetic trials |
 | `public/results/history.jsonl` | One line per recorded report |
 | `public/board.mjs`, `public/board/` | Benchmark pages and leaderboard tables, in Blood, compiled to `board.wasm` |
+| `public/live.mjs` | Local pages that follow runs in progress; read only, never published |
 
 ## CONVENTIONS
 
@@ -46,6 +47,7 @@ public/                         Terminal-Bench 2.1 public suites
 - Provide the host tools under `$HOME`: `awf`, `rtk`, `gh`, the workflow packs, and `opencode-dots`. `build.sh` accepts path overrides.
 - The build copies no `.env` and fails if the staged context holds one.
 - Harbor smoke and suite runs need `OPENCODE_API_KEY`. `--prepare-only`, `--dry-run`, and `--print-config` need only a placeholder.
+- After you start `public/run.mjs`, start `node harness/bench/harbor/public/live.mjs` in the background, unless it already answers on port 8790. Give the user `http://127.0.0.1:8790/run/<run-id>`.
 - Edit an AWF suite, then run `node harness/bench/harbor/sync-control.mjs` to regenerate its `*-noawf` copy.
 - Edit `public/suites.json`, then run `node harness/bench/harbor/public/make-jobs.mjs` to rewrite `public/jobs/*.json`.
 - Run these CI checks before you commit: `node harness/bench/harbor/sync-control.mjs --check`, `node harness/bench/harbor/public/make-jobs.mjs --check`, `node harness/bench/harbor/public/selftest.mjs`.

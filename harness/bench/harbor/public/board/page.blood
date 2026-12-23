@@ -239,14 +239,17 @@ fn forest(heading: str, note: str, rows: Vec<Row>, pick: Row -> Option<Est>, nul
     out
 }
 
-fn detail(r: Rec) -> str {
+pub fn detail(r: Rec) -> str { "${detail_lede(r)}${verdicts(r)}${facts(r)}" }
+
+fn detail_lede(r: Rec) -> str {
+    "<p class='lede'>${esc(r.group())} · ${esc(r.model.clone() ?? "?")} · OpenCode ${esc(r.opencode_version.clone() ?? "?")} · ${esc(date(r.recorded_at.clone() ?? "?"))} · baseline <code>${esc(r.baseline.clone() ?? "?")}</code></p>"
+}
+
+fn verdicts(r: Rec) -> str {
     let rows = rows_of([r.clone()])
     rows.sort_by { a, b => by_score(a, b) }
-    let base = r.baseline.clone() ?? "?"
     let others = rows.filter { x => !x.is_base }
-    let out = "<p class='lede'>${esc(r.group())} · ${esc(r.model.clone() ?? "?")} · OpenCode ${esc(r.opencode_version.clone() ?? "?")} · ${esc(date(r.recorded_at.clone() ?? "?"))} · baseline <code>${esc(base)}</code></p>"
-
-    out.push("<h2>Verdict</h2>")
+    let out = "<h2>Verdict</h2>"
     if others.is_empty() { out.push("<p>This record holds the baseline only: there is nothing to compare.</p>") }
     else {
         out.push("<div class='verdicts'>")
@@ -267,7 +270,14 @@ fn detail(r: Rec) -> str {
         } else { out.push("<h3>Cost per solved task, ratio</h3><p>– <span class='muted'>Recorded without prices.</span></p>") }
     }
 
-    out.push("<h2>Score and cost per arm</h2><div class='scroll' tabindex='0' role='region' aria-label='Score and cost per arm'><table><thead><tr><th scope='col'>Arm</th><th scope='col'>Score (95% CI)</th><th scope='col' class='n'>Passed / scored</th><th scope='col' class='n'>Tokens per solve</th><th scope='col' class='n'>Cost per solve</th><th scope='col' class='n'>Total cost</th><th scope='col' class='n'>Agent time, median</th><th scope='col' class='n'>Peak context, median / max</th><th scope='col' class='n'>Cache reads</th></tr></thead><tbody>")
+    out
+}
+
+/// What was measured, arm by arm, without a comparison.
+pub fn facts(r: Rec) -> str {
+    let rows = rows_of([r.clone()])
+    rows.sort_by { a, b => by_score(a, b) }
+    let out = "<h2>Score and cost per arm</h2><div class='scroll' tabindex='0' role='region' aria-label='Score and cost per arm'><table><thead><tr><th scope='col'>Arm</th><th scope='col'>Score (95% CI)</th><th scope='col' class='n'>Passed / scored</th><th scope='col' class='n'>Tokens per solve</th><th scope='col' class='n'>Cost per solve</th><th scope='col' class='n'>Total cost</th><th scope='col' class='n'>Agent time, median</th><th scope='col' class='n'>Peak context, median / max</th><th scope='col' class='n'>Cache reads</th></tr></thead><tbody>"
     let whole = Domain { from: 0.0, to: 1.0 }
     for x in rows {
         let s = r.arm_of(x.arm)

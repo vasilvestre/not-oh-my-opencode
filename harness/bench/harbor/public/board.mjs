@@ -45,6 +45,9 @@ export const leaderboard = (records, { suite = null, subset = null, latest = fal
 
 export const table = (rows, query = {}) => board({ op: 'table', rows, query }).text
 
+// A page of live.mjs. Local only, so it skips the check below.
+export const livePage = ({ records = [], ...live }) => board({ op: 'live', live: { ...live, records: judge(records) } }).text
+
 // The pages are public. The module reads a fixed list of fields; this catches
 // a path, a proxy URL or a key that ended up inside one of them.
 const PRIVATE = [

@@ -13,7 +13,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { findTrials, mean, parseTrial, quantile, rng } from './lib.mjs'
+import { findTrials, mean, parsePrice, parseTrial, quantile, rng, trialCost } from './lib.mjs'
 
 const args = process.argv.slice(2)
 const VALUE_FLAGS = ['--price', '--margin']
@@ -26,14 +26,7 @@ if (roots.length === 0) {
   console.error('usage: effects.mjs <run-dir>... [--price in=,cache=,out=] [--margin 10] [--json]')
   process.exit(2)
 }
-const price = flag('--price')
-  ? Object.fromEntries(
-      flag('--price')
-        .split(',')
-        .map((kv) => kv.split('='))
-        .map(([key, value]) => [key, Number(value)]),
-    )
-  : null
+const price = parsePrice(flag('--price'))
 const margin = Number(flag('--margin') ?? 10) / 100
 
 const SCORED = new Set(['pass', 'fail', 'timeout', 'agent-error'])
@@ -45,10 +38,7 @@ if (trials.length === 0) {
   process.exit(1)
 }
 
-const cost = (t) =>
-  price && Number.isFinite(t.tokens.rawInput)
-    ? (t.tokens.rawInput * (price.in ?? 0) + t.tokens.cacheRead * (price.cache ?? 0) + t.tokens.output * (price.out ?? 0)) / 1e6
-    : null
+const cost = (t) => trialCost(t, price)
 const METRICS = {
   firstRequest: (t) => t.tokens.firstRequest,
   input: (t) => t.tokens.input,

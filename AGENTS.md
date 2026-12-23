@@ -44,6 +44,7 @@ A showcase of OpenCode v2 bricks: 12 agents, 6 commands, 4 instruction files, 10
 | Compare a request with and without AWF | `harness/bench/harbor/pr-bench/README.md` | Local GitHub, squash and rebase scenarios |
 | Build or run the Harbor suites | `harness/bench/harbor/README.md` | Docker image, generated `*-noawf` suites, public tooling |
 | Change the benchmark pages | `harness/bench/harbor/public/board/` | Blood sources; rebuild `board.wasm` with `build.sh` |
+| Follow a benchmark run | `harness/bench/harbor/public/live.mjs` | Local pages on 127.0.0.1:8790 |
 | Change the published page | `site/build.mjs` | Generates it from this repository, no content of its own |
 | Change a plugin | Its own repository | The submodule stays a submodule |
 | See the commit style | `git log -n 5` | Conventional Commits, see Conventions below |
@@ -57,6 +58,7 @@ A showcase of OpenCode v2 bricks: 12 agents, 6 commands, 4 instruction files, 10
 - Use the OpenCode v2 tool name `subagent`. `check.mjs` rejects `task(`, `action: task`, `task_id`, `subagent_type`, `run_in_background` and `background_output`.
 - Tests use `node:test` and `node:assert/strict`, one flat `test(...)` per behavior, in `*.test.mjs` beside the module. CI runs a plugin test only when its `package.json` has a `test` script.
 - `README.md` counts and plugin tables belong to `showcase.mjs`. Run it after adding, removing or renaming a brick.
+- When you start a public benchmark run, also start `node harness/bench/harbor/public/live.mjs` in the background, unless it already answers on port 8790. Then give the user `http://127.0.0.1:8790/run/<run-id>`.
 - The submodules keep their own `AGENTS.md`. Read the one in `plugins/<name>/` before changing a plugin.
 
 ## ANTI-PATTERNS
@@ -83,6 +85,8 @@ node harness/bench/harbor/sync-control.mjs --check
 node harness/bench/harbor/public/make-jobs.mjs --check
 node harness/bench/harbor/public/selftest.mjs
 node --test harness/bench/harbor/public/board.test.mjs
+node --test harness/bench/harbor/public/live.test.mjs
+node harness/bench/harbor/public/live.mjs   # follow runs in progress on 127.0.0.1:8790
 python3 harness/bench/harbor/pr-bench/scenario.py selftest
 node harness/bench/harbor/pr-bench/bench.mjs sync --check
 node measure.mjs --days 7       # effect table from ~/.local/share/opencode/plugin-metrics.jsonl

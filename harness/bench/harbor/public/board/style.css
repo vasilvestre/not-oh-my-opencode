@@ -108,6 +108,20 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .mark .hit { fill: transparent; stroke: none; }
 .mark .cross { stroke: var(--c); stroke-width: 2.5; }
 
+.badge.on { color: var(--link); border-color: currentColor; }
+.trial + small { display: block; margin-bottom: 6px; }
+.trial { display: block; padding: 2px 0; color: var(--text); }
+.last { max-width: 60ch; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-size: 12px; }
+progress { width: 110px; vertical-align: middle; accent-color: var(--s1); }
+header button { font: inherit; font-size: 13px; color: var(--text); background: var(--bg); border: 1px solid var(--axis); border-radius: 3px; }
+.log { padding: 0; list-style: none; }
+.log li { margin: 0 0 14px; padding-left: 10px; border-left: 3px solid var(--line); }
+.log pre { max-height: 320px; overflow: auto; margin: 2px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.log .k-text pre, .log .k-reasoning pre { padding: 0; border: 0; background: none; font-family: inherit; font-size: 14px; }
+.log .k-reasoning pre { color: var(--muted); }
+.log .k-tool { border-color: var(--s1); }
+.log .k-error { border-color: var(--bad); }
+
 @media (max-width: 640px) {
   header, main, footer { padding-inline: 12px; }
   dl { grid-template-columns: 1fr; gap: 0; }

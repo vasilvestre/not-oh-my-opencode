@@ -67,7 +67,7 @@ jobs:
       # committed: this also fails when its sources changed without a rebuild.
       - name: Test the benchmark board
         run: |
-          node --test harness/bench/harbor/public/board.test.mjs
+          node --test harness/bench/harbor/public/board.test.mjs harness/bench/harbor/public/live.test.mjs
           node site/build.mjs
 
       - name: Test measure
