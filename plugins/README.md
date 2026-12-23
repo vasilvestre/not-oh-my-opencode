@@ -36,8 +36,8 @@ edits that file for you.
 | `opencode-background-resumer` | `@vasilvestre/opencode-background-resumer` | 0.1.3 | Legacy background-subagent resumer, deprecated on OpenCode v2.4+ |
 | `opencode-provider-tuning` | `@vasilvestre/opencode-provider-tuning` | 0.1.3 | Retry backoff, auxiliary token cap, local titles |
 | `opencode-agent-presets` | `@vasilvestre/opencode-agent-presets` | 0.1.3 | Per-agent model presets from one JSON file, switched with `/preset` |
-| `opencode-lsp-suggest` | `@vasilvestre/opencode-lsp-suggest` | 0.2.1 | Suggests installing a missing language server, quiet when OpenCode runs one |
-| `opencode-lsp` | `@vasilvestre/opencode-lsp` | 0.4.0 | PHP, Python, Rust, Go and TypeScript diagnostics, plus PHP definition, references, hover and Twig, from real language servers |
+| `opencode-lsp-suggest` | `@vasilvestre/opencode-lsp-suggest` | 0.2.2 | Suggests installing a missing language server, quiet when OpenCode runs one |
+| `opencode-lsp` | `@vasilvestre/opencode-lsp` | 0.4.1 | PHP, Python, Rust, Go and TypeScript diagnostics, plus PHP definition, references, hover and Twig, from real language servers |
 | `opencode-shell-guard` | `@vasilvestre/opencode-shell-guard` | 1.4.1 | Rewrites `grep` to `rg`, refuses `sed -i` and a plain shell read, moves `cd` to the cwd, stops a repeated command |
 | `opencode-mcp-lazy` | `@vasilvestre/opencode-mcp-lazy` | 1.0.6 | Keeps heavy MCP servers disconnected until the model asks for one |
 | `opencode-awf` | `@vasilvestre/opencode-awf` | 0.2.8 | Runs installed AWF workflows in a dedicated worker subagent, generates skills from them and records uncaught work as proposals |

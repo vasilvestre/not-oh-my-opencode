@@ -12,7 +12,7 @@ skills/
 ├── ast-grep/               vendored: SOURCE pin, AGENTS.md, install.sh/ps1, references/, scripts/, tests/
 ├── coding-agent-sessions/  references/ plus a Python package under scripts/agent_sessions/
 ├── debugging/              references/, including references/scripts/*.mjs
-├── git-master/             SKILL.md only
+├── git-master/             references/
 ├── git-semver/             SKILL.md only
 ├── init-deep/              SKILL.md only
 ├── opencode-db-query/      scripts/query.py
