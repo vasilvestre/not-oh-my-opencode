@@ -262,6 +262,7 @@ try {
 fs.mkdirSync(path.join(ROOT, jobsDir), { recursive: true })
 fs.writeFileSync(path.join(ROOT, jobsDir, 'run.json'), `${JSON.stringify(manifest, null, 2)}\n`)
 console.log(`run ${runId}: ${plan.length} job(s), seed ${seedUsed}`)
+console.log(`Follow it: node harness/bench/harbor/public/live.mjs, then http://127.0.0.1:8790/run/${runId}`)
 
 const missingJobs = [...new Set(plan.map((step) => step.arm))].filter(
   (arm) => !fs.existsSync(path.join(HERE, 'jobs', `${suiteName}-${subset}-${arm}.json`)),
