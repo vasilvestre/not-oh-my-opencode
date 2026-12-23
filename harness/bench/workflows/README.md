@@ -9,7 +9,6 @@ The bench has three modes. `--prepare-only` runs the full preflight, builds the 
 | File | Role |
 | --- | --- |
 | `bench.mjs` | CLI test bench: preflight, image build, task prep, job generation, run, report |
-| `suggestions.mjs` | Reads AWF gap records and shows uncovered signatures, suggested workflow names, pack definitions, and spec files |
 | `specs/bench-fix.json` | Worked spec for the `bench` pack, workflow `bench-fix`, and task `fix-add-bug` |
 | `specs/bench-fix-wait.json` | Same task and workflow with an instruction that calls `awf_run` with `wait: true` |
 | `specs/review-gap.json` | Direct fix and `bench-fix` run against the `review-gap` task |
@@ -125,9 +124,7 @@ Run these from the repository root. Every command must exit 0.
 
 ```bash
 node --check harness/bench/workflows/bench.mjs
-node --check harness/bench/workflows/suggestions.mjs
 node harness/bench/workflows/bench.mjs --help
-node harness/bench/workflows/suggestions.mjs --pack harness/bench/harbor/bench-pack --specs harness/bench/workflows/specs
 node harness/bench/workflows/bench.mjs --spec harness/bench/workflows/specs/bench-fix.json --prepare-only --runs 1 --run-dir /tmp/opencode/awf-bench-prepare
 node harness/bench/selftest.mjs
 ```
