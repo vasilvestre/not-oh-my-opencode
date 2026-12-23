@@ -97,6 +97,19 @@ function build(base) {
   console.log(`pr-bench: built ${Object.keys(asks()).length} images on ${base}`)
 }
 
+// The workflows the plugin turns into skills, seen as in a trial: Harbor moves
+// the XDG directories, so AWF no longer finds the packs of the home directory.
+function offeredWorkflows(image) {
+  const code = `const lib = '/opt/opencode-harness/node_modules/@vasilvestre/opencode-awf/lib/'
+const { resolveConfig } = await import(lib + 'config.js')
+const { discoverCatalog } = await import(lib + 'catalog.js')
+const catalog = await discoverCatalog(resolveConfig({ options: ${JSON.stringify(AWF)} }))
+console.log(JSON.stringify(catalog.workflows.map((w) => w.name)))`
+  const out = spawnSync('docker', ['run', '--rm', '-e', 'XDG_DATA_HOME=/tmp/xdg/data', '-e', 'XDG_CONFIG_HOME=/tmp/xdg/config', image, 'node', '--input-type=module', '-e', code], { encoding: 'utf8' })
+  if (out.status !== 0) die(`cannot read the AWF catalog of ${image}: ${out.stderr.slice(-600)}`)
+  return JSON.parse(out.stdout)
+}
+
 // Runs each scenario's image twice, untouched and with the reference
 // solution, then lets AWF run the shell-only workflow. No model call.
 function check() {
@@ -123,8 +136,15 @@ function check() {
       report(scenario, 'the squash-pr workflow alone', inside(scenario, workflow), true)
     }
   }
+  const [image] = Object.keys(asks()).map(imageOf)
+  const offered = offeredWorkflows(image)
+  for (const name of ['squash-pr', 'rebase-pr']) {
+    if (offered.includes(name)) continue
+    bad += 1
+    console.error(`the plugin offers no awf-${name} skill in a trial, only: ${offered.join(', ') || 'none'}`)
+  }
   if (bad) process.exit(1)
-  console.log('pr-bench: every image scores as expected')
+  console.log(`pr-bench: every image scores as expected, and the plugin offers ${offered.length} workflows`)
 }
 
 // --------------------------------------------------------------------- run
@@ -237,6 +257,8 @@ export function readTrial(dir) {
   } catch {}
   return {
     ...trial,
+    // The pack holds rebase-pr. Without it the agent has nothing to choose.
+    packMissing: awf.some((e) => e.event === 'setup' && !e.activePack),
     workflows: awf.filter((e) => e.event === 'run' && e.status === 'started').map((e) => e.workflow),
     workflowDone: ended.some((e) => e.status === 'completed' && !e.failedSteps?.length),
     agentSteps: awf.filter((e) => e.event === 'step' && e.status === 'completed').length,
@@ -259,6 +281,7 @@ export function summarize(trials, price) {
     cost: price && list.length ? L.mean(list.map(cost)) : null,
     routed: list.filter((t) => t.workflows.length).length,
     workflowDone: list.filter((t) => t.workflowDone).length,
+    packMissing: list.filter((t) => t.packMissing).length,
     agentSteps: list.reduce((sum, t) => sum + t.agentSteps, 0),
   })
   // Regularity: how far the trials of one scenario spread around their mean.
@@ -330,6 +353,7 @@ export function render(summary, manifest = {}) {
   const awf = summary.arms['harness-awf']
   if (awf) {
     out.push('', '## AWF', '', `- The agent chose a workflow by itself in ${awf.routed}/${awf.trials} trials: ${Object.entries(awf.workflows).map(([name, n]) => `${name} ${n}`).join(', ') || 'none'}.`, `- ${awf.workflowDone} trial(s) had a workflow that ended well, with ${awf.agentSteps} model step(s) in all.`)
+    if (awf.packMissing) out.push(`- **Warning:** in ${awf.packMissing} trial(s) the plugin did not find the workflow pack, so the agent had no \`awf-rebase-pr\` skill.`)
     if (awf.falseDone) out.push(`- **Warning:** in ${awf.falseDone} trial(s) the workflow ended well and the pushed state is still wrong.`)
   }
   out.push('', '## Failed checks', '')

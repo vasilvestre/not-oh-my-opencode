@@ -27,9 +27,13 @@ This is not what the public suites measure. There, an instruction forces the
 | `rebase-conflict` | One conflict, both sides must survive | `rebase-pr`, one model step |
 | `rebase-two-conflicts` | Two stops, both sides must survive | `rebase-pr`, two model steps |
 
-`rebase-pr` was written for conflicting pull requests and skips the others,
-while its skill offers to rebase any pull request. `rebase-clean` shows what
-that costs. It stays in the bench: a user asks for it in the same words.
+The workflows come from the image. `build.sh` copies the pack installed on the
+machine (`rebase-pr`) and the global workflows of opencode-dots (`squash-pr`),
+and the plugin turns them into skills when a trial starts. A new pack release
+needs `build.sh`, then `build`. `check` fails when a trial would miss a skill.
+
+Up to 0.7.0, the pack's `rebase-pr` skips a pull request without conflict and
+still ends as completed: `rebase-clean` shows it.
 
 ## The local GitHub
 
