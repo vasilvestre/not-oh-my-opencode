@@ -120,6 +120,20 @@ function wrappedCause(trialDir, exception) {
   return null
 }
 
+// A trial can also hit the agent timeout while OpenCode retries a request the
+// provider never answered. Its last event is then that retry: the clock ran out
+// on the provider, not on the agent. A retry the agent recovered from does not
+// count, since other events follow it.
+function timedOutOnProvider(trialDir) {
+  try {
+    const log = fs.readFileSync(path.join(trialDir, 'agent', 'opencode-v2.txt'), 'utf8')
+    const last = JSON.parse(log.trimEnd().split('\n').at(-1))
+    return last?.type === 'retry' && /^provider\./.test(last.error?.type ?? '')
+  } catch {
+    return false
+  }
+}
+
 function sessionTokens(trialDir) {
   const source = path.join(trialDir, 'agent', 'opencode-v2', 'xdg-data', 'opencode', 'opencode.db')
   if (!fs.existsSync(source)) return null
@@ -249,7 +263,9 @@ export function parseTrial(trialDir) {
   const exceptionType = exception?.exception_type ?? null
 
   const hasReward = reward !== null && reward !== undefined && !Number.isNaN(Number(reward))
-  const wrapped = exceptionType === 'NonZeroAgentExitCodeError' ? wrappedCause(trialDir, exception) : null
+  let wrapped = null
+  if (exceptionType === 'NonZeroAgentExitCodeError') wrapped = wrappedCause(trialDir, exception)
+  else if (exceptionType === 'AgentTimeoutError' && timedOutOnProvider(trialDir)) wrapped = 'provider'
   let outcome
   if (exception && PROVIDER_EXCEPTIONS.has(exceptionType)) outcome = 'provider'
   else if (wrapped) outcome = wrapped
@@ -311,7 +327,8 @@ export function parseTrial(trialDir) {
     factors,
     task,
     outcome,
-    // Set when a NonZeroAgentExitCodeError was reclassified from its message.
+    // Set when the cause of an agent exception was found elsewhere: the message
+    // of a NonZeroAgentExitCodeError, or the last event of a timed-out trial.
     wrappedCause: wrapped,
     pass: outcome === 'pass',
     reward,
