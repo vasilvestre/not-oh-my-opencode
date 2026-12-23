@@ -1,0 +1,4 @@
+services:
+  main:
+    extra_hosts:
+      - "dots-perso.taild8ab20.ts.net:100.112.49.105"
