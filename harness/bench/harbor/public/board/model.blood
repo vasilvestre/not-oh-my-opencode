@@ -1,0 +1,401 @@
+/// The record `report.mjs --record` writes, and the flat rows the board and the CLI both show.
+/// Only the fields declared here are read: anything else in a record never reaches a page.
+namespace board
+
+@derive(std.Json)
+pub struct Stat {
+    median: Option<f64> = .None
+    mean: Option<f64> = .None
+    total: Option<f64> = .None
+    min: Option<f64> = .None
+    max: Option<f64> = .None
+}
+
+/// A paired estimate with its 95% interval, over `tasks` shared tasks. `verdict` is what
+/// `nonInferiority()` of lib.mjs answered: the statistics stay there.
+@derive(std.Json, Copy)
+pub struct Est {
+    point: Option<f64> = .None
+    low: Option<f64> = .None
+    high: Option<f64> = .None
+    tasks: Option<u64> = .None
+}
+
+@derive(std.Json, Copy)
+pub struct Skill {
+    trials: Option<u64> = .None
+    loads: Option<u64> = .None
+}
+
+@derive(std.Json, Copy)
+@std.Json(rename_all: "camelCase")
+pub struct Awf {
+    trials_using_it: Option<u64> = .None
+    trials_with_completed_step: Option<u64> = .None
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Arm {
+    trials: Option<u64> = .None
+    scored: Option<u64> = .None
+    passes: Option<u64> = .None
+    tasks: Option<u64> = .None
+    pass_rate: Option<f64> = .None
+    @std.Json(rename: "passCI")
+    pass_ci: Option<Vec<Option<f64>>> = .None
+    outcomes: Option<Map<str, u64>> = .None
+    input: Option<Stat> = .None
+    output: Option<Stat> = .None
+    requests: Option<Stat> = .None
+    peak_context: Option<Stat> = .None
+    first_request: Option<Stat> = .None
+    agent_sec: Option<Stat> = .None
+    cache_read_share: Option<f64> = .None
+    cost_per_pass: Option<f64> = .None
+    cost_total: Option<f64> = .None
+    skills_loaded: Option<Map<str, Skill>> = .None
+    awf: Option<Awf> = .None
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Paired {
+    verdict: Option<str> = .None
+    pass_delta: Option<Est> = .None
+    tokens_per_pass: Option<Est> = .None
+    cost_per_pass: Option<Est> = .None
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct TaskCell {
+    trials: Option<u64> = .None
+    passes: Option<u64> = .None
+    outcomes: Option<Map<str, u64>> = .None
+    input_mean: Option<f64> = .None
+    output_mean: Option<f64> = .None
+    cost_mean: Option<f64> = .None
+    agent_sec_median: Option<f64> = .None
+}
+
+@derive(std.Json)
+pub struct TaskSet {
+    name: Option<str> = .None
+    tasks: Option<Vec<str>> = .None
+}
+
+@derive(std.Json)
+pub struct Image {
+    commit: Option<str> = .None
+    content: Option<str> = .None
+}
+
+@derive(std.Json, Copy)
+pub struct Price {
+    @std.Json(rename: "in")
+    input: Option<f64> = .None
+    cache: Option<f64> = .None
+    out: Option<f64> = .None
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Rec {
+    recorded_at: Option<str> = .None
+    commit: Option<str> = .None
+    runs: Option<Vec<str>> = .None
+    suite: Option<str> = .None
+    subset: Option<str> = .None
+    task_set: Option<TaskSet> = .None
+    model: Option<str> = .None
+    opencode_version: Option<str> = .None
+    baseline: Option<str> = .None
+    margin: Option<f64> = .None
+    harness: Option<Map<str, Image>> = .None
+    price: Option<Price> = .None
+    summary: Option<Map<str, Arm>> = .None
+    paired: Option<Map<str, Option<Paired>>> = .None
+    per_task: Option<Map<str, Map<str, TaskCell>>> = .None
+}
+
+/// One arm of one record.
+@derive(std.Json)
+pub struct Row {
+    group: str
+    model: str
+    arm: str
+    version: str
+    family: str
+    baseline: str
+    is_base: bool
+    run: str
+    at: str
+    opencode: str
+    commit: str
+    score: Option<f64>
+    low: Option<f64>
+    high: Option<f64>
+    scored: Option<u64>
+    tasks: Option<u64>
+    delta: Option<Est>
+    tokens_ratio: Option<Est>
+    cost_ratio: Option<Est>
+    verdict: str
+    enough: bool
+    tokens_per_pass: Option<f64>
+    cost_per_pass: Option<f64>
+    peak_median: Option<f64>
+    peak_max: Option<f64>
+    input_mean: Option<f64>
+    output_mean: Option<f64>
+    agent_sec: Option<f64>
+    provider: Option<u64>
+    infra: Option<u64>
+}
+
+/// The fewest scored trials per task a verdict needs. Below it, or on one task, the bootstrap
+/// has nothing to resample and its interval collapses to a point.
+pub const MIN_TRIALS: u64 = 3
+
+pub fn Rec.run_key(r: Rec) -> str {
+    let runs: Vec<str> = r.runs.clone() ?? []
+    if runs.is_empty() { return "" }
+    runs.sort()
+    "${std.text.join(runs, "+")}|${r.baseline.clone() ?? ""}"
+}
+
+/// A stable page name for a record: readable, plus a hash because two keys can read the same.
+@overflow(wrap)
+pub fn Rec.slug(r: Rec) -> str {
+    let key = r.run_key()
+    if key.is_empty() { key = r.recorded_at.clone() ?? "" }
+    let h: u64 = 0xcbf29ce484222325
+    let s = "run-"
+    for i in 0..key.len() {
+        let b = key.byte(i)
+        h = (h ^ b.to_u64()) * 0x100000001b3
+        if s.len() < 60 {
+            if b < 128 && std.text.is_ascii_alnum(b) { s.push_byte(std.text.ascii_lower(b) & 127) }
+            else if !s.ends_with("-") { s.push("-") }
+        }
+    }
+    if !s.ends_with("-") { s.push("-") }
+    let hex = "0123456789abcdef"
+    for i in 0..8 {
+        let shift: u64 = 28 - i * 4
+        s.push_byte(hex.byte((h >> shift) & 15) & 127)
+    }
+    s
+}
+
+/// Suite and subset. `run.mjs --tasks a,b` names every list by its length only, so a custom
+/// list is spelled out: two different lists are two different exams.
+pub fn Rec.group(r: Rec) -> str {
+    let g = "${r.suite.clone() ?? "?"} / ${r.subset.clone() ?? "?"}"
+    if r.task_set is .Some(set) {
+        let name = set.name.clone() ?? ""
+        if name.starts_with("custom") {
+            let tasks: Vec<str> = set.tasks.clone() ?? []
+            tasks.sort()
+            g.push(": ${std.text.join(tasks, ", ")}")
+        }
+    }
+    g
+}
+
+/// The same run recorded again against the same baseline replaces the older record.
+pub fn dedupe(recs: Vec<Rec>) -> Vec<Rec> {
+    let out: Vec<Rec> = []
+    for i in 0..recs.len() {
+        let key = recs[i].run_key()
+        let at = recs[i].recorded_at.clone() ?? ""
+        let keep = true
+        if !key.is_empty() {
+            for j in 0..recs.len() {
+                if j != i && recs[j].run_key() == key {
+                    let other = recs[j].recorded_at.clone() ?? ""
+                    let order = std.text.cmp(other, at)
+                    if order is .Greater || (order is .Equal && j > i) { keep = false }
+                }
+            }
+        }
+        if keep { out.push(recs[i].clone()) }
+    }
+    out
+}
+
+/// True when both arms kept at least `MIN_TRIALS` scored trials on every shared task, over more
+/// than one task. A record without per-task detail falls back to the mean per task.
+pub fn Rec.enough(r: Rec, arm: str) -> bool {
+    let base = r.baseline.clone() ?? ""
+    if r.per_task is .Some(per) {
+        if per.get_view(arm) is .Some(a) && per.get_view(base) is .Some(b) {
+            let shared: u64 = 0
+            for task in a.keys_view() {
+                let x = trials_of(a, task)
+                let y = trials_of(b, task)
+                if x > 0 && y > 0 {
+                    shared += 1
+                    if x < MIN_TRIALS || y < MIN_TRIALS { return false }
+                }
+            }
+            return shared > 1
+        }
+    }
+    r.mean_enough(arm) && r.mean_enough(base)
+}
+
+priv fn trials_of(cells: Map<str, TaskCell>, task: str) -> u64 {
+    match cells.get_view(task) {
+        .Some(c) => c.trials ?? 0
+        .None => 0
+    }
+}
+
+priv fn Rec.mean_enough(r: Rec, arm: str) -> bool {
+    if r.summary is .Some(sum) {
+        if sum.get_view(arm) is .Some(s) {
+            let tasks = s.tasks ?? 0
+            return tasks > 1 && (s.scored ?? 0) >= tasks * MIN_TRIALS
+        }
+    }
+    false
+}
+
+/// The harness version an arm name ends with, or "" for `bare`.
+pub fn Rec.version_of(r: Rec, arm: str) -> str {
+    if r.harness is .Some(h) {
+        for v in h.keys_view() {
+            if arm.ends_with("-$v") { return v.clone() }
+        }
+    }
+    let at = std.text.rfind(arm, "-") catch { NotFound { .. } => return "" }
+    let tail = arm[at + 1..]
+    if !tail.is_empty() && std.text.is_ascii_digit(tail.byte(0)) && tail.contains(".") { tail } else { "" }
+}
+
+pub fn stat(s: Option<Stat>) -> Stat { s.clone() ?? Stat {} }
+
+pub fn Arm.dropped(a: Arm, kind: str) -> Option<u64> {
+    match a.outcomes {
+        .Some(o) => o.get_cloned(kind)
+        .None => .None
+    }
+}
+
+pub fn rows_of(recs: Vec<Rec>) -> Vec<Row> {
+    let out: Vec<Row> = []
+    for r in recs {
+        if r.summary is .Some(sum) {
+            let base = r.baseline.clone() ?? ""
+            for arm in sum.keys_view() {
+                if sum.get_view(arm) is .Some(s) { out.push(row_of(r, base, arm, s)) }
+            }
+        }
+    }
+    out
+}
+
+pub fn Rec.paired_of(r: Rec, arm: str) -> Paired {
+    if r.paired is .Some(all) {
+        if all.get_cloned(arm) is .Some(entry) { return entry ?? Paired {} }
+    }
+    Paired {}
+}
+
+priv fn row_of(r: Rec, base: str, arm: str, s: Arm) -> Row {
+    let version = r.version_of(arm).clone()
+    let family = if version.is_empty() { arm.clone() } else { arm[..arm.len() - version.len() - 1].clone() }
+    let commit = r.commit.clone() ?? "?"
+    if r.harness is .Some(h) {
+        if h.get_view(version) is .Some(image) { commit = image.commit.clone() ?? commit.clone() }
+    }
+    let p = r.paired_of(arm)
+    let input = stat(s.input)
+    let output = stat(s.output)
+    let peak = stat(s.peak_context)
+    let ci: Vec<Option<f64>> = s.pass_ci.clone() ?? []
+    let passes = s.passes ?? 0
+    Row {
+        group: r.group()
+        model: r.model.clone() ?? "?"
+        arm: arm.clone()
+        version
+        family
+        baseline: base.clone()
+        is_base: arm == base
+        run: r.slug()
+        at: r.recorded_at.clone() ?? ""
+        opencode: r.opencode_version.clone() ?? "?"
+        commit
+        score: s.pass_rate
+        low: ci.get_cloned(0) ?? .None
+        high: ci.get_cloned(1) ?? .None
+        scored: s.scored
+        tasks: s.tasks
+        delta: p.pass_delta.clone()
+        tokens_ratio: p.tokens_per_pass.clone()
+        cost_ratio: p.cost_per_pass.clone()
+        verdict: p.verdict.clone() ?? "no data"
+        enough: r.enough(arm)
+        tokens_per_pass: if passes > 0 { .Some(((input.total ?? 0.0) + (output.total ?? 0.0)) / passes.to_f64()) } else { .None }
+        cost_per_pass: s.cost_per_pass
+        peak_median: peak.median
+        peak_max: peak.max
+        input_mean: input.mean
+        output_mean: output.mean
+        agent_sec: stat(s.agent_sec).median
+        provider: s.dropped("provider")
+        infra: s.dropped("infra")
+    }
+}
+
+/// The newest row per series and arm: `leaderboard.mjs --latest`.
+pub fn latest(rows: Vec<Row>) -> Vec<Row> {
+    let newest: Map<str, Row> = Map.new()
+    for row in rows {
+        let key = "${row.group}|${row.model}|${row.opencode}|${row.arm}"
+        let newer = match newest.get_view(key) {
+            .Some(old) => std.text.cmp(old.at, row.at) is .Less
+            .None => true
+        }
+        if newer { newest.insert(key, row.clone()) }
+    }
+    newest.values()
+}
+
+pub fn cmp_opt(a: Option<f64>, b: Option<f64>, desc: bool) -> Ordering {
+    let .Some(x) = a else { return if b is .Some(_) { .Greater } else { .Equal } }
+    let .Some(y) = b else { return .Less }
+    if x == y { return .Equal }
+    if (x < y) != desc { .Less } else { .Greater }
+}
+
+/// Best score first; on a tie, the arm that solves a task for fewer tokens.
+pub fn by_score(a: Row, b: Row) -> Ordering {
+    let first = cmp_opt(a.score, b.score, true)
+    if first is .Equal { cmp_opt(a.tokens_per_pass, b.tokens_per_pass, false) } else { first }
+}
+
+/// Distinct values in first-seen order.
+pub fn distinct(rows: Vec<Row>, key: Row -> str) -> Vec<str> {
+    let out: Vec<str> = []
+    for r in rows {
+        let k = key(r)
+        if !out.contains(k) { out.push(k) }
+    }
+    out
+}
+
+/// Orders versions by their numbers, so 0.3.10 comes after 0.3.9.
+pub fn cmp_version(a: str, b: str) -> Ordering {
+    let x = a.split(".")
+    let y = b.split(".")
+    for i in 0..std.num.min(x.len(), y.len()) {
+        let m = std.num.parse_u64(x[i]) ?? 0
+        let n = std.num.parse_u64(y[i]) ?? 0
+        if m != n { return m.cmp(n) }
+    }
+    std.text.cmp(a, b)
+}

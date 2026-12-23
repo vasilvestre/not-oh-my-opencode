@@ -143,6 +143,27 @@ for (const arm of arms) {
   }
 }
 
+// Per arm and task: what the detail page's grid shows. Trials count scored
+// ones, as every rate does; outcomes also count the dropped ones.
+const perTask = {}
+for (const arm of arms) {
+  perTask[arm] = {}
+  for (const [task, all] of [...groupBy(byArm.get(arm), (t) => t.task)].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const scored = all.filter((t) => SCORED.has(t.outcome))
+    const outcomes = {}
+    for (const t of all) outcomes[t.outcome] = (outcomes[t.outcome] ?? 0) + 1
+    perTask[arm][task] = {
+      trials: scored.length,
+      passes: scored.filter((t) => t.pass).length,
+      outcomes,
+      inputMean: mean(scored.map((t) => t.tokens.input)),
+      outputMean: mean(scored.map((t) => t.tokens.output)),
+      costMean: price ? mean(scored.map(cost)) : null,
+      agentSecMedian: quantile(scored.map((t) => t.agentSec), 0.5),
+    }
+  }
+}
+
 const paired = {}
 const baseTasks = groupBy((byArm.get(baseline) ?? []).filter((t) => SCORED.has(t.outcome)), (t) => t.task)
 for (const arm of arms) {
@@ -184,6 +205,7 @@ const record = {
   price,
   summary,
   paired,
+  perTask,
 }
 
 if (args.includes('--json')) {

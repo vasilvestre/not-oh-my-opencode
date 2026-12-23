@@ -63,6 +63,13 @@ jobs:
           node harness/bench/harbor/pr-bench/bench.mjs sync --check
           node harness/bench/harbor/public/selftest.mjs
 
+      # The benchmark pages, on synthetic records. The Blood module is
+      # committed: this also fails when its sources changed without a rebuild.
+      - name: Test the benchmark board
+        run: |
+          node --test harness/bench/harbor/public/board.test.mjs
+          node site/build.mjs
+
       - name: Test measure
         run: node --test measure.test.mjs
 

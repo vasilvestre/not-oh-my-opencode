@@ -2,6 +2,7 @@
 // the site can drift from what ships. Run: node site/build.mjs
 import fs from 'node:fs'
 import path from 'node:path'
+import { writeSite } from '../harness/bench/harbor/public/board.mjs'
 
 const ROOT = path.join(path.dirname(new URL(import.meta.url).pathname), '..')
 const OUT = path.join(ROOT, 'site', 'dist')
@@ -889,6 +890,7 @@ const html = `<!doctype html>
     </a>
     <nav class="nav" aria-label="Sections">
       ${navLinks}
+      <a href="bench/">Benchmarks</a>
     </nav>
     <div class="header-actions">
       <button type="button" class="icon-btn theme-toggle" id="theme-toggle" aria-label="Toggle color theme" title="Toggle color theme">
@@ -902,6 +904,7 @@ const html = `<!doctype html>
   </div>
   <nav class="mobile-nav" id="mobile-nav" aria-label="Sections" hidden>
     ${mobileLinks}
+    <a href="bench/">Benchmarks</a>
   </nav>
 </header>
 
@@ -1352,6 +1355,7 @@ const html = `<!doctype html>
 fs.mkdirSync(OUT, { recursive: true })
 fs.writeFileSync(path.join(OUT, 'index.html'), html)
 fs.writeFileSync(path.join(OUT, '.nojekyll'), '')
+const benchFiles = writeSite(path.join(OUT, 'bench'))
 console.log(
-  `site: ${skills.length} skills, ${agents.length} agents, ${commands.length} commands, ${instructions.length} instructions, ${plugins.length} plugins, harness ${harness ? harness.version : 'none'}, app ${app ? app.version : 'none'} -> site/dist/index.html`,
+  `site: ${skills.length} skills, ${agents.length} agents, ${commands.length} commands, ${instructions.length} instructions, ${plugins.length} plugins, harness ${harness ? harness.version : 'none'}, app ${app ? app.version : 'none'} -> site/dist/index.html, ${benchFiles} benchmark files -> site/dist/bench/`,
 )

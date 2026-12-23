@@ -1,0 +1,10 @@
+/// Renders the public benchmark board: records in, HTML or Markdown out. Pure functions in one
+/// freestanding wasm32 module with no host import, so Node and the browser run the same code.
+Package {
+    name: "board"
+    src: "."
+    entry: "board.call"
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["board_call"] }
+}

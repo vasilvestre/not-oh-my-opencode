@@ -1,0 +1,556 @@
+/// The four pages. Every value read from a record goes through `esc`.
+namespace board
+
+const REPO: str = "https://github.com/vasilvestre/not-oh-my-opencode"
+const TOOLS: str = "harness/bench/harbor/public"
+
+fn shell(title: str, here: str, body: str) -> str {
+    let nav = ""
+    for item in [("index.html", "Leaderboard"), ("evolution.html", "Evolution"), ("method.html", "Method")] {
+        let current = if item.0 == here { " aria-current='page'" } else { "" }
+        nav.push("<a href='${item.0}'$current>${item.1}</a>")
+    }
+    let out = "<!doctype html>\n<html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'>"
+    out.push("<title>${esc(title)} · harness benchmarks</title><meta name='description' content='Terminal-Bench 2.1 subsets, plain OpenCode against the harness, with 95% intervals.'>")
+    out.push("<link rel='icon' href='data:,'><script>try{var t=localStorage.getItem('theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script>")
+    out.push("<link rel='stylesheet' href='style.css'></head><body><a class='skip' href='#main'>Skip to content</a>")
+    out.push("<header><a class='home' href='../'>not-oh-my-opencode</a><nav aria-label='Benchmark pages'>$nav</nav></header>")
+    out.push("<main id='main'><h1>${esc(title)}</h1>$body</main>")
+    out.push("<footer>A score covers a frozen subset of Terminal-Bench 2.1. It is <strong>not comparable with the official Terminal-Bench leaderboard</strong>, which runs every task. <a href='method.html'>How to read these numbers</a> · <a href='$REPO/tree/main/$TOOLS'>Source</a></footer>")
+    out.push("</body></html>\n")
+    out
+}
+
+fn empty_state() -> str {
+    let out = "<section class='empty'><h2>No run recorded yet</h2><p>This page reads <code>$TOOLS/results/history.jsonl</code>, which holds no record. Run a subset, then record its report:</p>"
+    out.push("<pre tabindex='0'><code>node $TOOLS/run.mjs tb21-hard main --run-id my-run\nnode $TOOLS/report.mjs harness/bench/harbor/jobs/public/my-run --price in=&lt;usd&gt;,cache=&lt;usd&gt;,out=&lt;usd&gt; --record\nnode site/build.mjs</code></pre></section>")
+    out
+}
+
+pub fn site(recs: Vec<Rec>) -> Map<str, str> {
+    let files: Map<str, str> = Map.new()
+    let rows = rows_of(recs)
+    files.insert("method.html", shell("Method", "method.html", METHOD))
+    if rows.is_empty() {
+        files.insert("index.html", shell("Leaderboard", "index.html", empty_state()))
+        files.insert("evolution.html", shell("Evolution", "evolution.html", empty_state()))
+        return files
+    }
+    files.insert("index.html", shell("Leaderboard", "index.html", leaderboard(rows)))
+    files.insert("evolution.html", shell("Evolution", "evolution.html", evolution_page(rows)))
+    files.insert("rows.json", std.json.encode(rows))
+    for r in recs {
+        if r.summary is .Some(_) { files.insert("${r.slug()}.html", shell(r.title(), "", detail(r))) }
+    }
+    files
+}
+
+// ── Leaderboard ──────────────────────────────────────────────────────────────────────────────
+
+fn options(rows: Vec<Row>, key: Row -> str) -> str {
+    let values = distinct(rows, key)
+    values.sort_by { a, b => cmp_version(a, b) }
+    let out = "<option value=''>All</option>"
+    for v in values {
+        if !v.is_empty() { out.push("<option>${esc(v)}</option>") }
+    }
+    out
+}
+
+fn leaderboard(rows: Vec<Row>) -> str {
+    let out = "<p class='lede'>Does the harness do better, the same or worse than plain OpenCode (<code>bare</code>), and what does a solved task cost? One table per suite and subset: they are different exams and are never ranked together.</p>"
+    out.push(glance(rows))
+    out.push("<h2>Every recorded arm</h2><form id='controls' hidden><label>Model <select name='model'>${options(rows, { r => r.model.clone() })}</select></label>")
+    out.push("<label>Harness version <select name='version'>${options(rows, { r => r.version.clone() })}</select></label>")
+    out.push("<label>Arm <select name='arm'>${options(rows, { r => r.family.clone() })}</select></label>")
+    out.push("<label class='check'><input type='checkbox' name='latest'> Latest record only</label></form>")
+    out.push("<p id='status' class='muted' role='status'></p><div id='board'>${tables(rows, Query {})}</div>")
+    out.push("<p class='muted'>Rank orders the rows shown by score; on a tie the arm that solves a task for fewer tokens comes first. Neighbours whose intervals overlap are not told apart by their rank. Provider and infra failures are left out of the score and counted under “Dropped”.</p>")
+    out.push("<script type='module' src='client.js'></script>")
+    out
+}
+
+/// The newest record of each series and baseline, in the order of the questions: score, then cost.
+/// A later version-against-version record must not hide the comparison with `bare`.
+fn glance(rows: Vec<Row>) -> str {
+    let out = "<h2>Latest answer of each series</h2><div class='scroll' tabindex='0' role='region' aria-label='Latest verdicts'><table><thead><tr><th scope='col'>Arm</th><th scope='col'>Score against the baseline</th><th scope='col'>Verdict</th><th scope='col'>Tokens per solved task</th><th scope='col'>Cost per solved task</th><th scope='col' class='n'>Agent time, median</th></tr></thead>"
+    let series = distinct(rows, { r => question_of(r) })
+    for name in series {
+        let list = rows.filter { r => question_of(r) == name }
+        let newest = list[0].at.clone()
+        for r in list { if std.text.cmp(r.at, newest) is .Greater { newest = r.at.clone() } }
+        let shown = list.filter { r => r.at == newest }
+        let head = shown[0].clone()
+        out.push("<tbody><tr class='group'><th colspan='6' scope='rowgroup'>${esc(head.group)} <span class='muted'>· ${esc(head.model)} · OpenCode ${esc(head.opencode)} · against ${esc(head.baseline)} · <a href='${head.run}.html'>${esc(date(head.at))}</a></span></th></tr>")
+        shown.sort_by { a, b => cmp_version(a.arm, b.arm) }
+        for r in shown {
+            if r.is_base {
+                out.push("<tr><th scope='row'>${esc(r.arm)}</th><td>baseline · ${score_text(r)}</td><td>–</td><td>${tokens(r.tokens_per_pass)}</td><td>${money(r.cost_per_pass)}</td><td class='n'>${seconds(r.agent_sec)}</td></tr>")
+            } else {
+                out.push("<tr><th scope='row'>${esc(r.arm)}</th>${effect_cell(points(r.delta), effect(r.delta, 0.0, true, r.enough))}<td>${verdict(r)}</td>")
+                out.push("${effect_cell(ratio(r.tokens_ratio), effect(r.tokens_ratio, 1.0, false, r.enough))}${effect_cell(ratio(r.cost_ratio), effect(r.cost_ratio, 1.0, false, r.enough))}<td class='n'>${seconds(r.agent_sec)}</td></tr>")
+            }
+        }
+        out.push("</tbody>")
+    }
+    out.push("</table></div>")
+    out
+}
+
+fn series_of(r: Row) -> str { "${r.group}|${r.model}|${r.opencode}" }
+fn question_of(r: Row) -> str { "${series_of(r)}|${r.baseline}" }
+
+/// A score never travels without its interval and its number of trials.
+fn score_text(r: Row) -> str {
+    "${pct(r.score)} <span class='muted'>(${pct(r.low)}–${pct(r.high)}, ${count(r.scored)} trials)</span>"
+}
+
+fn effect_cell(text: str, e: Effect) -> str { "<td class='e-${e.css()}'>$text ${e.badge()}</td>" }
+
+fn verdict(r: Row) -> str {
+    if r.is_base { return DASH }
+    if r.verdict == "no data" { return DASH }
+    if !r.enough { return Effect.Thin.badge() }
+    match r.verdict {
+        "worse" => "<span class='badge worse'>▼ worse</span>"
+        "not worse" => "<span class='badge flat'>✓ not worse</span>"
+        _ => "<span class='badge flat'>≈ inconclusive</span>"
+    }
+}
+
+const COLUMNS: [(str, str); 13] = [
+    ("model", "Model"), ("arm", "Arm"), ("score", "Score (95% CI)"), ("delta", "Against its baseline (95% CI)"),
+    ("verdict", "Verdict"), ("tokens", "Tokens per solve"), ("cost", "Cost per solve"), ("peak", "Peak context, median / max"),
+    ("time", "Agent time, median"), ("trials", "Tasks × trials"), ("dropped", "Dropped: provider / infra"), ("opencode", "OpenCode"), ("date", "Date"),
+]
+
+fn sort_value(r: Row, key: str) -> Option<f64> {
+    match key {
+        "score" => r.score
+        "delta" => match r.delta {
+            .Some(d) => d.point
+            .None => .None
+        }
+        "tokens" => r.tokens_per_pass
+        "cost" => r.cost_per_pass
+        "peak" => r.peak_median
+        "time" => r.agent_sec
+        "trials" => match r.scored {
+            .Some(n) => .Some(n.to_f64())
+            .None => .None
+        }
+        "dropped" => .Some(((r.provider ?? 0) + (r.infra ?? 0)).to_f64())
+        _ => .None
+    }
+}
+
+fn sort_text(r: Row, key: str) -> Option<str> {
+    match key {
+        "model" => .Some(r.model.clone())
+        "arm" => .Some(r.arm.clone())
+        "verdict" => .Some(if r.enough { r.verdict.clone() } else { "~" })
+        "opencode" => .Some(r.opencode.clone())
+        "date" => .Some(r.at.clone())
+        _ => .None
+    }
+}
+
+fn compare(a: Row, b: Row, q: Query) -> Ordering {
+    if sort_text(a, q.sort) is .Some(x) && sort_text(b, q.sort) is .Some(y) {
+        return if q.desc { cmp_version(y, x) } else { cmp_version(x, y) }
+    }
+    cmp_opt(sort_value(a, q.sort), sort_value(b, q.sort), q.desc)
+}
+
+fn header(q: Query) -> str {
+    let out = "<tr><th scope='col' class='n'>Rank</th>"
+    for c in COLUMNS {
+        let on = q.live && c.0 == q.sort
+        let aria = if !on { "" } else if q.desc { " aria-sort='descending'" } else { " aria-sort='ascending'" }
+        if q.live {
+            let arrow = if !on { "" } else if q.desc { " ↓" } else { " ↑" }
+            out.push("<th scope='col'$aria><button type='button' data-sort='${c.0}'>${c.1}<span aria-hidden='true'>$arrow</span></button></th>")
+        } else {
+            out.push("<th scope='col'>${c.1}</th>")
+        }
+    }
+    out.push("</tr>")
+    out
+}
+
+/// The tables, one per group. Runs at build time for the static page and in the browser on every
+/// filter or sort.
+pub fn tables(all: Vec<Row>, q: Query) -> str {
+    let picked = if q.latest { latest(all) } else { all.clone() }
+    let rows = picked.filter { r =>
+        (q.model.is_empty() || r.model == q.model) && (q.version.is_empty() || r.version == q.version) && (q.arm.is_empty() || r.family == q.arm)
+    }
+    if rows.is_empty() { return "<p class='empty'>No recorded arm matches these filters.</p>" }
+    let whole = Domain { from: 0.0, to: 1.0 }
+    let out = ""
+    let groups = distinct(rows, { r => r.group.clone() })
+    for g in 0..groups.len() {
+        let list = rows.filter { r => r.group == groups[g] }
+        list.sort_by { a, b => by_score(a, b) }
+        let ranked: Vec<(u64, Row)> = []
+        for i in 0..list.len() { ranked.push((i + 1, list[i].clone())) }
+        ranked.sort_by { a, b => compare(a.1, b.1, q) }
+        out.push("<section data-group='$g'><h3>${esc(groups[g])}</h3><div class='scroll' tabindex='0' role='region' aria-label='${esc(groups[g])}'><table><thead>${header(q)}</thead><tbody>")
+        for item in ranked {
+            let r = item.1.clone()
+            let est = Est { point: r.score, low: r.low, high: r.high }
+            let title = "${pct(r.score)}, 95% interval ${pct(r.low)} to ${pct(r.high)}, ${count(r.scored)} trials"
+            out.push("<tr><td class='n'>${item.0}</td><td>${esc(r.model)}</td><th scope='row'>${esc(r.arm)}</th>")
+            out.push("<td class='score'><b>${pct(r.score)}</b> <span class='muted'>${pct(r.low)}–${pct(r.high)}</span>${strip(.Some(est), whole, .None, .None, "s-score", title)}</td>")
+            if r.is_base { out.push("<td>baseline</td>") }
+            else {
+                let e = effect(r.delta, 0.0, true, r.enough)
+                out.push("<td class='e-${e.css()}'>${points(r.delta)} ${e.badge()} <span class='muted'>vs ${esc(r.baseline)}</span></td>")
+            }
+            out.push("<td>${verdict(r)}</td><td class='n'>${tokens(r.tokens_per_pass)}</td><td class='n'>${money(r.cost_per_pass)}</td><td class='n'>${tokens(r.peak_median)} / ${tokens(r.peak_max)}</td><td class='n'>${seconds(r.agent_sec)}</td>")
+            out.push("<td class='n'>${count(r.tasks)} × ${per_task(r.scored, r.tasks)}</td><td class='n'>${count(r.provider)} / ${count(r.infra)}</td><td>${esc(r.opencode)}</td><td><a href='${esc(r.run)}.html'>${esc(date(r.at))}</a></td></tr>")
+        }
+        out.push("</tbody></table></div></section>")
+    }
+    out
+}
+
+// ── One run ──────────────────────────────────────────────────────────────────────────────────
+
+fn Rec.title(r: Rec) -> str {
+    let runs: Vec<str> = r.runs.clone() ?? []
+    if runs.is_empty() { "Run of ${date(r.recorded_at.clone() ?? "?")}" } else { std.text.join(runs, " + ") }
+}
+
+/// One row per arm: name, interval, numbers, what it allows to say.
+fn forest(heading: str, note: str, rows: Vec<Row>, pick: Row -> Option<Est>, null_at: f64, up: bool, margin: Option<f64>, show: Option<Est> -> str) -> str {
+    let ests: Vec<Option<Est>> = []
+    for r in rows { ests.push(pick(r)) }
+    let refs: Vec<f64> = [null_at]
+    if margin is .Some(m) { refs.push(m) }
+    let d = Domain.around(ests, refs)
+    let out = "<h3>$heading</h3><p class='muted'>$note</p><table class='forest'><thead class='sr'><tr><th scope='col'>Arm</th><th scope='col'>Interval</th><th scope='col'>Values</th></tr></thead><tbody>"
+    for i in 0..rows.len() {
+        let e = effect(ests[i], null_at, up, rows[i].enough)
+        let text = show(ests[i])
+        out.push("<tr><th scope='row'>${esc(rows[i].arm)}</th><td class='plot'>${strip(ests[i], d, .Some(null_at), margin, "e-${e.css()}", text)}</td><td>$text ${e.badge()}</td></tr>")
+    }
+    out.push("</tbody></table>")
+    out
+}
+
+fn detail(r: Rec) -> str {
+    let rows = rows_of([r.clone()])
+    rows.sort_by { a, b => by_score(a, b) }
+    let base = r.baseline.clone() ?? "?"
+    let others = rows.filter { x => !x.is_base }
+    let out = "<p class='lede'>${esc(r.group())} · ${esc(r.model.clone() ?? "?")} · OpenCode ${esc(r.opencode_version.clone() ?? "?")} · ${esc(date(r.recorded_at.clone() ?? "?"))} · baseline <code>${esc(base)}</code></p>"
+
+    out.push("<h2>Verdict</h2>")
+    if others.is_empty() { out.push("<p>This record holds the baseline only: there is nothing to compare.</p>") }
+    else {
+        out.push("<div class='verdicts'>")
+        for x in others { out.push("<p><b>${esc(x.arm)}</b> ${verdict(x)}</p>") }
+        out.push("</div>")
+        let margin: Option<f64> = match r.margin {
+            .Some(m) => .Some(0.0 - m)
+            .None => .None
+        }
+        let limit = match r.margin {
+            .Some(m) => "“Not worse” needs the whole interval right of the dashed line, −${fixed(m * 100.0, 0)} points. "
+            .None => "This record has no margin. "
+        }
+        out.push(forest("Score, change in points", "${limit}The solid line is no change.", others, { x => x.delta.clone() }, 0.0, true, margin, { e => points(e) }))
+        out.push(forest("Tokens per solved task, ratio", "Left of the solid line (1×) the arm solves a task for fewer tokens than the baseline.", others, { x => x.tokens_ratio.clone() }, 1.0, false, .None, { e => ratio(e) }))
+        if r.price is .Some(_) {
+            out.push(forest("Cost per solved task, ratio", "Left of the solid line (1×) the arm solves a task for less money.", others, { x => x.cost_ratio.clone() }, 1.0, false, .None, { e => ratio(e) }))
+        } else { out.push("<h3>Cost per solved task, ratio</h3><p>– <span class='muted'>Recorded without prices.</span></p>") }
+    }
+
+    out.push("<h2>Score and cost per arm</h2><div class='scroll' tabindex='0' role='region' aria-label='Score and cost per arm'><table><thead><tr><th scope='col'>Arm</th><th scope='col'>Score (95% CI)</th><th scope='col' class='n'>Passed / scored</th><th scope='col' class='n'>Tokens per solve</th><th scope='col' class='n'>Cost per solve</th><th scope='col' class='n'>Total cost</th><th scope='col' class='n'>Agent time, median</th><th scope='col' class='n'>Peak context, median / max</th><th scope='col' class='n'>Cache reads</th></tr></thead><tbody>")
+    let whole = Domain { from: 0.0, to: 1.0 }
+    for x in rows {
+        let s = r.arm_of(x.arm)
+        let est = Est { point: x.score, low: x.low, high: x.high }
+        out.push("<tr><th scope='row'>${esc(x.arm)}</th><td class='score'>${score_text(x)}${strip(.Some(est), whole, .None, .None, "s-score", "95% interval ${pct(x.low)} to ${pct(x.high)}")}</td><td class='n'>${count(s.passes)} / ${count(s.scored)}</td><td class='n'>${tokens(x.tokens_per_pass)}</td><td class='n'>${money(x.cost_per_pass)}</td><td class='n'>${money(s.cost_total)}</td><td class='n'>${seconds(x.agent_sec)}</td><td class='n'>${tokens(x.peak_median)} / ${tokens(x.peak_max)}</td><td class='n'>${pct(s.cache_read_share)}</td></tr>")
+    }
+    out.push("</tbody></table></div>")
+    out.push(task_grid(r, rows))
+    out.push(outcomes(r, rows))
+    out.push(skills(r, rows))
+    out.push(fixed_prompt(r, rows))
+    out.push(reproduce(r))
+    out
+}
+
+fn Rec.arm_of(r: Rec, arm: str) -> Arm {
+    match r.summary {
+        .Some(sum) => sum.get_cloned(arm) ?? Arm {}
+        .None => Arm {}
+    }
+}
+
+fn arm_heads(rows: Vec<Row>) -> str {
+    let out = ""
+    for x in rows { out.push("<th scope='col'>${esc(x.arm)}</th>") }
+    out
+}
+
+fn task_grid(r: Rec, rows: Vec<Row>) -> str {
+    let out = "<h2>Task by task</h2>"
+    let .Some(per) = r.per_task else {
+        out.push("<p>– <span class='muted'>This record predates per-task detail. Record its report again to get the grid.</span></p>")
+        return out
+    }
+    let tasks: Vec<str> = []
+    for arm in per.keys_view() {
+        if per.get_view(arm) is .Some(cells) {
+            for t in cells.keys_view() { if !tasks.contains(t) { tasks.push(t.clone()) } }
+        }
+    }
+    tasks.sort()
+    out.push("<p class='muted'>Passed / scored trials, then what else happened, then mean input and output tokens, mean cost and median agent time per trial. A stronger color passed more often.</p><div class='scroll' tabindex='0' role='region' aria-label='Task by arm grid'><table class='grid'><thead><tr><th scope='col'>Task</th>${arm_heads(rows)}</tr></thead><tbody>")
+    for t in tasks {
+        out.push("<tr><th scope='row'>${esc(t)}</th>")
+        for x in rows {
+            let cell: Option<TaskCell> = match per.get_view(x.arm) {
+                .Some(cells) => cells.get_cloned(t)
+                .None => .None
+            }
+            match cell {
+                .Some(c) => out.push(task_cell(c))
+                .None => out.push("<td>–</td>")
+            }
+        }
+        out.push("</tr>")
+    }
+    out.push("</tbody></table></div>")
+    out
+}
+
+fn task_cell(c: TaskCell) -> str {
+    let n = c.trials ?? 0
+    let share = if n == 0 { 0.0 } else { (c.passes ?? 0).to_f64() / n.to_f64() * 100.0 }
+    let extra: Vec<str> = []
+    if c.outcomes is .Some(o) {
+        for k in o.keys_view() {
+            if k != "pass" && k != "fail" { extra.push("${o.get_cloned(k) ?? 0} ${esc(k)}") }
+        }
+    }
+    let out = "<td class='cell' style='--share:${fixed(share, 0)}%'><b>${count(c.passes)}/${count(c.trials)}</b>"
+    if !extra.is_empty() { out.push(" <span>${std.text.join(extra, ", ")}</span>") }
+    out.push("<small>${tokens(c.input_mean)} in · ${tokens(c.output_mean)} out<br>${money(c.cost_mean)} · ${seconds(c.agent_sec_median)}</small></td>")
+    out
+}
+
+fn outcomes(r: Rec, rows: Vec<Row>) -> str {
+    let out = "<h2>How trials ended</h2><p class='muted'>Provider and infra failures say nothing about the arm: they are left out of the score and counted here. An arm that sends more requests can hit more of them.</p><div class='scroll' tabindex='0' role='region' aria-label='Outcomes per arm'><table class='counts'><thead><tr><th scope='col'>Outcome</th>${arm_heads(rows)}</tr></thead><tbody>"
+    for kind in [
+        ("pass", "Passed"), ("fail", "Failed"), ("timeout", "Agent timeout, failed"), ("agent-error", "Agent error"),
+        ("provider", "Provider failure (not scored)"), ("infra", "Infra failure (not scored)"),
+        ("timeoutAll", "Hit the timeout, any result"), ("timeoutPassed", "Hit the timeout and still passed"),
+    ] {
+        out.push("<tr><th scope='row'>${kind.1}</th>")
+        for x in rows { out.push("<td class='n'>${count(r.arm_of(x.arm).dropped(kind.0))}</td>") }
+        out.push("</tr>")
+    }
+    out.push("</tbody></table></div>")
+    for x in rows {
+        let awf = r.arm_of(x.arm).awf ?? Awf {}
+        let used = awf.trials_using_it ?? 0
+        let done = awf.trials_with_completed_step ?? 0
+        if used > done {
+            out.push("<p class='warn'><b>Warning.</b> In ${used - done} of $used <code>${esc(x.arm)}</code> trials the AWF workflow started but completed no agent step. Those trials do not measure AWF.</p>")
+        }
+    }
+    out
+}
+
+fn skills(r: Rec, rows: Vec<Row>) -> str {
+    let names: Vec<str> = []
+    for x in rows {
+        if r.arm_of(x.arm).skills_loaded is .Some(all) {
+            for k in all.keys_view() { if !names.contains(k) { names.push(k.clone()) } }
+        }
+    }
+    let out = "<h2>Skills loaded</h2>"
+    if names.is_empty() {
+        out.push("<p>No skill was loaded in a scored trial.</p>")
+        return out
+    }
+    names.sort()
+    out.push("<p class='muted'>Trials that loaded the skill, then total loads. A skill missing here was never loaded.</p><div class='scroll' tabindex='0' role='region' aria-label='Skills loaded per arm'><table><thead><tr><th scope='col'>Skill</th>${arm_heads(rows)}</tr></thead><tbody>")
+    for name in names {
+        out.push("<tr><th scope='row'>${esc(name)}</th>")
+        for x in rows {
+            let s = r.arm_of(x.arm)
+            let hit: Option<Skill> = match s.skills_loaded {
+                .Some(all) => all.get_cloned(name)
+                .None => .None
+            }
+            match hit {
+                .Some(k) => out.push("<td>${count(k.trials)} of ${count(s.scored)} trials · ${count(k.loads)} loads</td>")
+                .None => out.push("<td>–</td>")
+            }
+        }
+        out.push("</tr>")
+    }
+    out.push("</tbody></table></div>")
+    out
+}
+
+fn fixed_prompt(r: Rec, rows: Vec<Row>) -> str {
+    let base = stat(r.arm_of(r.baseline.clone() ?? "").first_request).median
+    let out = "<h2>Fixed prompt</h2><p class='muted'>The first request holds the system prompt, tools, skills and task, before any work. What it adds over the baseline is sent again with every request, mostly as cache reads.</p><div class='scroll' tabindex='0' role='region' aria-label='Fixed prompt per arm'><table><thead><tr><th scope='col'>Arm</th><th scope='col' class='n'>First request, median (min–max)</th><th scope='col' class='n'>Added over the baseline</th><th scope='col' class='n'>Requests per trial, median</th></tr></thead><tbody>"
+    for x in rows {
+        let s = r.arm_of(x.arm)
+        let f = stat(s.first_request)
+        let added = DASH.clone()
+        if !x.is_base && f.median is .Some(m) && base is .Some(b) {
+            added = if m >= b { "+${tokens(.Some(m - b))}" } else { "−${tokens(.Some(b - m))}" }
+        }
+        out.push("<tr><th scope='row'>${esc(x.arm)}</th><td class='n'>${tokens(f.median)} (${tokens(f.min)}–${tokens(f.max)})</td><td class='n'>$added</td><td class='n'>${num(stat(s.requests).median, 0)}</td></tr>")
+    }
+    out.push("</tbody></table></div>")
+    out
+}
+
+fn reproduce(r: Rec) -> str {
+    let subset = r.subset.clone() ?? "?"
+    let bare_subset = (subset.split(" ("))[0].clone()
+    let run = "node $TOOLS/run.mjs ${r.suite.clone() ?? "?"} $bare_subset --model ${r.model.clone() ?? "?"}"
+    let list: Vec<str> = []
+    if r.task_set is .Some(set) {
+        list = set.tasks.clone() ?? []
+        run.push(" --tasks ${if set.name == .Some("ablation") { "ablation" } else { std.text.join(list, ",") }}")
+    }
+    let report = "node $TOOLS/report.mjs harness/bench/harbor/jobs/public/<run-id> --baseline ${r.baseline.clone() ?? "bare"}"
+    if r.margin is .Some(m) { report.push(" --margin ${fixed(m * 100.0, 0)}") }
+    let price = DASH.clone()
+    if r.price is .Some(p) {
+        report.push(" --price in=${plain(p.input)},cache=${plain(p.cache)},out=${plain(p.out)}")
+        price = "$$${plain(p.input)} input, $$${plain(p.cache)} cache read, $$${plain(p.out)} output per million tokens"
+    }
+    let runs: Vec<str> = r.runs.clone() ?? []
+    let out = "<h2>Reproduce this run</h2><dl>"
+    out.push("<dt>Run</dt><dd>${esc(std.text.join(runs, ", "))}</dd><dt>Recorded</dt><dd>${esc(r.recorded_at.clone() ?? DASH.clone())}</dd><dt>Repository commit</dt><dd>${esc(r.commit.clone() ?? DASH.clone())}</dd>")
+    out.push("<dt>Model</dt><dd>${esc(r.model.clone() ?? DASH.clone())}</dd><dt>OpenCode</dt><dd>${esc(r.opencode_version.clone() ?? DASH.clone())}</dd><dt>Prices</dt><dd>$price</dd>")
+    if !list.is_empty() { out.push("<dt>Tasks</dt><dd>${esc(std.text.join(list, ", "))}</dd>") }
+    if r.harness is .Some(h) {
+        for v in h.keys_view() {
+            let image = h.get_cloned(v) ?? Image {}
+            out.push("<dt>Harness ${esc(v)}</dt><dd>commit ${esc(image.commit ?? DASH.clone())}, content ${esc(image.content ?? DASH.clone())}</dd>")
+        }
+    }
+    out.push("</dl><pre tabindex='0'><code>${esc(run)}\n${esc(report)}</code></pre>")
+    out
+}
+
+/// A price as it was typed: no padding zeros.
+fn plain(x: Option<f64>) -> str {
+    match x {
+        .Some(v) => std.json.encode(v)
+        .None => "0"
+    }
+}
+
+// ── Evolution ────────────────────────────────────────────────────────────────────────────────
+
+fn evolution_page(rows: Vec<Row>) -> str {
+    let out = "<p class='lede'>Is the harness getting better from one version to the next? A line joins points of the same suite, subset, model and OpenCode version only. Each point is the newest record of that version.</p>"
+    out.push(between_versions(rows))
+    let newest = latest(rows)
+    let drawn: u64 = 0
+    for name in distinct(newest, { r => series_of(r) }) {
+        let list = newest.filter { r => series_of(r) == name }
+        if list.any({ r => !r.version.is_empty() }) {
+            out.push(series_block(list))
+            drawn += 1
+        }
+    }
+    if drawn == 0 { out.push("<p class='empty'>No record holds a versioned harness arm yet.</p>") }
+    out
+}
+
+/// Records whose baseline is itself a harness version: the only paired answer to the question.
+fn between_versions(rows: Vec<Row>) -> str {
+    let out = "<h2>Version against version</h2>"
+    let list = rows.filter { r => !r.is_base && !r.version.is_empty() && r.baseline.starts_with("harness") }
+    if list.is_empty() {
+        out.push("<p>No record compares two versions directly. The charts below show levels, not a measured difference: overlapping intervals settle nothing. To measure one, report a run that holds both versions:</p><pre tabindex='0'><code>node $TOOLS/report.mjs harness/bench/harbor/jobs/public/&lt;run-id&gt; --baseline harness-&lt;older&gt; --record</code></pre>")
+        return out
+    }
+    out.push("<div class='scroll' tabindex='0' role='region' aria-label='Version against version'><table><thead><tr><th scope='col'>Arm</th><th scope='col'>Against</th><th scope='col'>Series</th><th scope='col'>Score</th><th scope='col'>Tokens per solve</th><th scope='col'>Cost per solve</th><th scope='col'>Record</th></tr></thead><tbody>")
+    for r in list {
+        out.push("<tr><th scope='row'>${esc(r.arm)}</th><td>${esc(r.baseline)}</td><td>${esc(r.group)} · ${esc(r.model)} · OpenCode ${esc(r.opencode)}</td>${effect_cell(points(r.delta), effect(r.delta, 0.0, true, r.enough))}${effect_cell(ratio(r.tokens_ratio), effect(r.tokens_ratio, 1.0, false, r.enough))}${effect_cell(ratio(r.cost_ratio), effect(r.cost_ratio, 1.0, false, r.enough))}<td><a href='${r.run}.html'>${esc(date(r.at))}</a></td></tr>")
+    }
+    out.push("</tbody></table></div>")
+    out
+}
+
+fn series_block(move list: Vec<Row>) -> str {
+    let versions = distinct(list.filter { r => !r.version.is_empty() }, { r => r.version.clone() })
+    versions.sort_by { a, b => cmp_version(a, b) }
+    let ticks: Vec<str> = ["bare"]
+    for v in versions { ticks.push(v.clone()) }
+    list.sort_by { a, b =>
+        let by_version = cmp_version(a.version, b.version)
+        if by_version is .Equal { std.text.cmp(a.family, b.family) } else { by_version }
+    }
+    let shown = list.filter { r => !r.version.is_empty() || r.arm == "bare" }
+    let names = distinct(shown, { r => r.family.clone() })
+    names.sort()
+    let others = names.filter { n => n != "bare" && n != "harness" && n != "harness-awf" }
+    let score: Vec<Mark> = []
+    let spent: Vec<Mark> = []
+    let paid: Vec<Mark> = []
+    for r in shown {
+        let at: u64 = 0
+        for i in 0..versions.len() { if versions[i] == r.version { at = i + 1 } }
+        score.push(Mark { series: r.family.clone(), at, value: r.score, low: r.low, high: r.high, title: "${r.arm}: ${pct(r.score)} (${pct(r.low)}–${pct(r.high)}), ${count(r.scored)} trials" })
+        spent.push(Mark { series: r.family.clone(), at, value: r.tokens_per_pass, low: .None, high: .None, title: "${r.arm}: ${tokens(r.tokens_per_pass)} tokens per solve" })
+        paid.push(Mark { series: r.family.clone(), at, value: r.cost_per_pass, low: .None, high: .None, title: "${r.arm}: ${money(r.cost_per_pass)} per solve" })
+    }
+    let head = shown[0].clone()
+    let out = "<section><h2>${esc(head.group)}</h2><p class='muted'>${esc(head.model)} · OpenCode ${esc(head.opencode)}</p><ul class='legend'>"
+    for n in names {
+        let css = series_css(n, others)
+        out.push("<li><svg width='14' height='14' viewBox='-7 -7 14 14' class='mark $css' aria-hidden='true'>${shape(css)}</svg>${esc(n)}</li>")
+    }
+    out.push("</ul><div class='charts'>")
+    out.push(evolution("Score, with 95% interval", ticks, score, .Some(1.0), others, { v => "${num(match v { .Some(x) => .Some(x * 100.0), .None => .None }, 0)}%" }))
+    out.push(evolution("Tokens per solved task", ticks, spent, .None, others, { v => tokens(v) }))
+    out.push(evolution("Cost per solved task", ticks, paid, .None, others, { v => money(v) }))
+    out.push("</div><div class='scroll' tabindex='0' role='region' aria-label='Values behind the charts'><table><thead><tr><th scope='col'>Arm</th><th scope='col'>Score (95% CI)</th><th scope='col' class='n'>Tasks × trials</th><th scope='col' class='n'>Tokens per solve</th><th scope='col' class='n'>Cost per solve</th><th scope='col' class='n'>Agent time, median</th><th scope='col'>Record</th></tr></thead><tbody>")
+    for r in shown {
+        out.push("<tr><th scope='row'>${esc(r.arm)}</th><td>${score_text(r)}</td><td class='n'>${count(r.tasks)} × ${per_task(r.scored, r.tasks)}</td><td class='n'>${tokens(r.tokens_per_pass)}</td><td class='n'>${money(r.cost_per_pass)}</td><td class='n'>${seconds(r.agent_sec)}</td><td><a href='${r.run}.html'>${esc(date(r.at))}</a></td></tr>")
+    }
+    out.push("</tbody></table></div></section>")
+    out
+}
+
+// ── Method ───────────────────────────────────────────────────────────────────────────────────
+
+const METHOD: str = r"<p class='lede'>What the arms are, how to read an interval, and what this benchmark cannot show.</p>
+<h2>The arms</h2>
+<dl><dt>bare</dt><dd>OpenCode alone: no plugin, no skill.</dd>
+<dt>harness-&lt;version&gt;</dt><dd>Every plugin and skill of that harness version, AWF off.</dd>
+<dt>harness-awf-&lt;version&gt;</dt><dd>The full harness, with the task routed through the AWF workflow.</dd></dl>
+<p>All arms of a run share the model, the OpenCode version, the permissions and the tasks. Each sample runs every arm once, in shuffled order.</p>
+<h2>The score</h2>
+<p>The share of scored trials the hidden tests accept. A failure, an agent timeout and an agent error count against the arm. A provider or infra failure is left out, whatever its result, and is always shown beside the score.</p>
+<p>The tasks are a frozen subset of Terminal-Bench 2.1. The score ranks the arms against each other on that subset. It is <strong>not comparable with the official Terminal-Bench leaderboard</strong>.</p>
+<h2>The intervals</h2>
+<p>A score carries a 95% Wilson interval. A comparison with the baseline is paired task by task, and its 95% interval comes from resampling tasks, then trials inside each task.</p>
+<ul><li>A change whose interval contains 0, or a ratio whose interval contains 1×, reads <b>inconclusive</b>. The benchmark did not measure a difference; that is not proof that there is none.</li>
+<li>With a single shared task, or fewer than 3 scored trials on any shared task, the page reads <b>insufficient data</b>. Resampling so few trials can return an interval of zero width, which looks like certainty and is not.</li></ul>
+<h2>The non-inferiority margin</h2>
+<p>An arm is <b>not worse</b> when the low end of the paired interval stays above minus the margin, 10 points by default. It is <b>worse</b> when the whole interval sits below that line. “Not worse” allows a real loss smaller than the margin, and it does not mean “better”. So an arm can be “not worse” while its change is “inconclusive”.</p>
+<h2>What a solved task costs</h2>
+<p>Tokens per solve is all input and output tokens of the scored trials, failed ones included, divided by the passes. Input includes cache reads. Dollars price cache reads apart, so the two ratios can disagree. Agent time is the median per trial, not per solved task.</p>
+<h2>What this does not prove</h2>
+<ul><li>That a harness helps on your work: these are terminal tasks with hidden tests.</li>
+<li>Anything about another model or another OpenCode version. Changing either starts a new series.</li>
+<li>A quality gain where <code>bare</code> already passes nearly every task: there is no room left to show one.</li>
+<li>Progress between versions from two separate runs. Only a run that holds both versions pairs them.</li>
+<li>That one cell among many is real. With many arms and records, some intervals miss by chance.</li></ul>"

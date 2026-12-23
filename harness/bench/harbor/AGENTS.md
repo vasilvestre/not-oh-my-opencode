@@ -37,6 +37,7 @@ public/                         Terminal-Bench 2.1 public suites
 | `public/suites.json` | Source for `jobs/*.json` via `make-jobs.mjs` |
 | `public/selftest.mjs` | Checks the public tooling on synthetic trials |
 | `public/results/history.jsonl` | One line per recorded report |
+| `public/board.mjs`, `public/board/` | Benchmark pages and leaderboard tables, in Blood, compiled to `board.wasm` |
 
 ## CONVENTIONS
 
@@ -48,10 +49,12 @@ public/                         Terminal-Bench 2.1 public suites
 - Edit an AWF suite, then run `node harness/bench/harbor/sync-control.mjs` to regenerate its `*-noawf` copy.
 - Edit `public/suites.json`, then run `node harness/bench/harbor/public/make-jobs.mjs` to rewrite `public/jobs/*.json`.
 - Run these CI checks before you commit: `node harness/bench/harbor/sync-control.mjs --check`, `node harness/bench/harbor/public/make-jobs.mjs --check`, `node harness/bench/harbor/public/selftest.mjs`.
+- Edit `public/board/*.blood`, then run `public/board/build.sh` and commit `board.wasm` and `board.sum` with the source. `public/board.test.mjs` fails when they differ.
 - Git ignores `.build-context/` and the harbor `jobs/` directory. Run artifacts belong there, never in Git.
 
 ## ANTI-PATTERNS
 
+- **A made-up record in `public/results/history.jsonl`.** The site publishes it. Tests build their own synthetic records.
 - **Hand-editing a `*-noawf` suite.** Edit the AWF suite and run `sync-control.mjs`. The two arms may differ only in the `docker_image` line.
 - **Hand-editing `public/jobs/*.json`.** Edit `public/suites.json` and run `make-jobs.mjs`. CI fails on drift.
 - **Committing `.build-context/` or harbor `jobs/`.** Both hold build context and run artifacts, and both stay ignored.

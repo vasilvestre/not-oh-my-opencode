@@ -206,6 +206,13 @@ assert.equal(json.summary['harness-awf'].awf.trialsWithCompletedStep, 2)
 assert.ok(Math.abs(json.paired['harness-awf'].inputRatio.point - 3.5) < 1e-9)
 assert.equal(json.summary['harness-awf'].peakContext.max, 99999)
 assert.equal(json.summary['harness-awf'].firstRequest.median, 10)
+// Per task: dropped trials show in the outcomes and stay out of every mean.
+assert.deepEqual(Object.keys(json.perTask), ['bare', 'harness-awf'])
+assert.deepEqual(Object.keys(json.perTask.bare), ['a', 'b', 'c'])
+const { costMean, ...bareA } = json.perTask.bare.a
+assert.deepEqual(bareA, { trials: 2, passes: 1, outcomes: { pass: 1, fail: 1, provider: 1, infra: 1 }, inputMean: 1000, outputMean: 100, agentSecMedian: 100 })
+assert.ok(Math.abs(costMean - 0.0012) < 1e-12)
+assert.deepEqual(json.perTask['harness-awf'].b.outcomes, { pass: 1, fail: 1, timeout: 1 })
 const md = execFileSync(process.execPath, [path.join(HERE, 'report.mjs'), root], { encoding: 'utf8' })
 assert.match(md, /Harness 0\.2\.6: image `opencode-harness-bench:0\.2\.6` \(abc123\), commit f0102b3, content feed\./)
 assert.match(md, /## Scoreboard/)
