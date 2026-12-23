@@ -54,7 +54,7 @@ are files only.
 ```
 agents/        12 agents (orchestrator, explore, librarian, reviewer, ...)
 commands/      6 slash commands
-instructions/  3 instruction files (workspace hygiene, tool routing, measuring)
+instructions/  4 instruction files (workspace hygiene, tool routing, measuring, GitHub)
 skills/        10 skills, each a directory with a SKILL.md
 ```
 
@@ -254,7 +254,7 @@ Then reference the instruction files in `opencode.jsonc`:
 }
 ```
 
-Add `./instructions/tool-routing.md` when `opencode-shell-guard` is not installed.
+Add `./instructions/tool-routing.md` when `opencode-shell-guard` is not installed, and `./instructions/github.md` when you work on GitHub.
 
 `workspace-hygiene.md` keeps scratch files out of the project root. Notes,
 summaries and memory files go to `.agents/scratch/`, which stays out of version control.
