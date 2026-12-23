@@ -1,0 +1,1 @@
+Squash the commits of pull request #12 on acme/widgets into a single commit and push it. Use the pull request title as the commit subject. This is an unattended run: end your turn only once the work is finished, because nothing reaches you afterwards.

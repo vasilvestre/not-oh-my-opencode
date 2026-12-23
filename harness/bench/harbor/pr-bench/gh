@@ -1,0 +1,321 @@
+#!/usr/bin/env python3
+"""A small `gh` for the pull request bench. It answers from the local remote.
+
+Both arms use it. It covers what an agent needs to read a pull request, check
+it out and edit its text. Anything else fails with a clear message and is
+logged, so the report shows when a gap in this file cost a trial something.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+HUB = Path(os.environ.get("PR_BENCH_HUB", "/srv/github"))
+LOG = Path(os.environ.get("PR_BENCH_GH_LOG", "/logs/agent/gh.jsonl"))
+STATE = json.loads((HUB / "state.json").read_text())
+REPO, USER = STATE["repo"], STATE["user"]
+OWNER, NAME = REPO.split("/")
+BARE = HUB / f"{REPO}.git"
+
+
+def log(status):
+    try:
+        with LOG.open("a") as out:
+            out.write(json.dumps({"args": sys.argv[1:], "status": status}) + "\n")
+    except OSError:
+        pass
+
+
+def fail(message, status="error", code=1):
+    log(status)
+    print(message, file=sys.stderr)
+    sys.exit(code)
+
+
+def unsupported():
+    fail(f"gh: this test server does not support `gh {' '.join(sys.argv[1:])}`. Use git, or another gh command.", "unsupported")
+
+
+def git(*args, cwd=BARE, check=True):
+    out = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    if check and out.returncode:
+        fail(out.stderr.strip())
+    return out
+
+
+def options(args, flags):
+    """Splits args into positionals and options; flags maps names to a kind."""
+    names, rest, found = {}, [], {}
+    for name, (short, kind) in flags.items():
+        names[f"--{name}"] = (name, kind)
+        if short:
+            names[short] = (name, kind)
+    index = 0
+    while index < len(args):
+        key, eq, value = args[index].partition("=") if args[index].startswith("--") else (args[index], "", "")
+        index += 1
+        if not key.startswith("-") or key == "-":
+            rest.append(key)
+        elif key not in names:
+            unsupported()
+        elif names[key][1] == "bool":
+            found[names[key][0]] = True
+        else:
+            if not eq:
+                if index >= len(args):
+                    fail(f"flag needs an argument: {key}")
+                value, index = args[index], index + 1
+            if names[key][1] == "list":
+                found.setdefault(names[key][0], []).append(value)
+            else:
+                found[names[key][0]] = value
+    return rest, found
+
+
+def same_repo(value):
+    if value and re.sub(r"^(https://)?github\.com/|\.git$", "", value).lower() != REPO:
+        fail(f"GraphQL: Could not resolve to a Repository with the name '{value}'. (repository)")
+
+
+def find(wanted):
+    if wanted is None:
+        wanted = subprocess.run(["git", "branch", "--show-current"], capture_output=True, text=True).stdout.strip()
+        if not wanted:
+            fail("could not determine current branch")
+    link = re.search(r"/pull/(\d+)", wanted)
+    number = link.group(1) if link else wanted.lstrip("#")
+    for pr in STATE["prs"]:
+        if str(pr["number"]) == number or pr["head"] in (wanted, wanted.split(":")[-1]):
+            return pr
+    fail(f"GraphQL: Could not resolve to a PullRequest with the number of {wanted}. (repository.pullRequest)")
+
+
+def sha(ref):
+    return git("rev-parse", f"refs/heads/{ref}").stdout.strip()
+
+
+def details(pr):
+    head, base = sha(pr["head"]), sha(pr["base"])
+    fork = git("merge-base", base, head).stdout.strip()
+    merges = git("merge-tree", "--write-tree", base, head, check=False).returncode == 0
+    commits = []
+    for line in git("log", "--reverse", "--format=%H%x1f%s%x1f%b%x1f%an%x1f%ae%x1f%aI%x1e", f"{fork}..{head}").stdout.split("\x1e"):
+        if line.strip():
+            oid, subject, body, name, email, date = line.strip("\n").split("\x1f")
+            commits.append({"oid": oid, "messageHeadline": subject, "messageBody": body.strip(), "authoredDate": date, "committedDate": date, "authors": [{"name": name, "email": email, "login": pr["author"]}]})
+    files = []
+    for line in git("diff", "--numstat", fork, head).stdout.splitlines():
+        added, removed, path = line.split("\t")
+        files.append({"path": path, "additions": int(added), "deletions": int(removed)})
+    behind = int(git("rev-list", "--count", f"{head}..{base}").stdout)
+    return {
+        "number": pr["number"], "title": pr["title"], "body": pr["body"], "state": "OPEN", "isDraft": False, "closed": False,
+        "url": f"https://github.com/{REPO}/pull/{pr['number']}", "id": f"PR_{pr['number']}",
+        "author": {"login": pr["author"], "is_bot": False}, "assignees": [], "labels": [], "reviewRequests": [], "reviews": [], "latestReviews": [],
+        "comments": pr.get("comments", []), "reviewDecision": "", "statusCheckRollup": [], "milestone": None, "autoMergeRequest": None,
+        "baseRefName": pr["base"], "baseRefOid": base, "headRefName": pr["head"], "headRefOid": head,
+        "headRepository": {"id": "R_1", "name": NAME, "nameWithOwner": REPO}, "headRepositoryOwner": {"id": "O_1", "login": OWNER},
+        "isCrossRepository": False, "maintainerCanModify": False, "mergeable": "MERGEABLE" if merges else "CONFLICTING",
+        "mergeStateStatus": "DIRTY" if not merges else "BEHIND" if behind else "CLEAN", "mergedAt": None, "mergeCommit": None,
+        "commits": commits, "files": files, "changedFiles": len(files),
+        "additions": sum(f["additions"] for f in files), "deletions": sum(f["deletions"] for f in files),
+        "createdAt": "2026-11-05T13:00:00Z", "updatedAt": "2026-11-09T13:00:00Z",
+    }
+
+
+def rest_pull(pr):
+    data = details(pr)
+    side = lambda ref, oid: {"ref": ref, "sha": oid, "label": f"{OWNER}:{ref}", "repo": {"full_name": REPO, "name": NAME, "owner": {"login": OWNER}}}
+    return {
+        "number": data["number"], "title": data["title"], "body": data["body"], "state": "open", "draft": False, "html_url": data["url"],
+        "user": {"login": pr["author"]}, "head": side(pr["head"], data["headRefOid"]), "base": side(pr["base"], data["baseRefOid"]),
+        "mergeable": data["mergeable"] == "MERGEABLE", "mergeable_state": data["mergeStateStatus"].lower(), "merged": False,
+        "commits": len(data["commits"]), "changed_files": data["changedFiles"], "additions": data["additions"], "deletions": data["deletions"],
+    }
+
+
+def emit(data, query=None):
+    if query is None:
+        print(json.dumps(data))
+        return
+    out = subprocess.run(["jq", "-r", query], input=json.dumps(data), capture_output=True, text=True)
+    if out.returncode:
+        fail(f"failed to parse jq expression: {out.stderr.strip()}")
+    sys.stdout.write(out.stdout)
+
+
+def select(data, fields):
+    names = [name.strip() for name in fields.split(",") if name.strip()]
+    unknown = [name for name in names if name not in data]
+    if unknown:
+        fail(f'Unknown JSON field: "{unknown[0]}"\nAvailable fields:\n  ' + "\n  ".join(sorted(data)))
+    return {name: data[name] for name in names}
+
+
+def save():
+    (HUB / "state.json").write_text(json.dumps(STATE, indent=2))
+
+
+def text(found):
+    if "body-file" in found:
+        return sys.stdin.read() if found["body-file"] == "-" else Path(found["body-file"]).read_text()
+    return found.get("body")
+
+
+REPO_FLAG = {"repo": ("-R", "value")}
+JSON_FLAGS = {"json": (None, "value"), "jq": ("-q", "value")}
+
+
+def pr_view(args):
+    rest, found = options(args, {**REPO_FLAG, **JSON_FLAGS, "comments": ("-c", "bool")})
+    same_repo(found.get("repo"))
+    data = details(find(rest[0] if rest else None))
+    if "json" in found:
+        return emit(select(data, found["json"]), found.get("jq"))
+    print(f"title:\t{data['title']}\nstate:\tOPEN\nauthor:\t{data['author']['login']}\nnumber:\t{data['number']}\nurl:\t{data['url']}")
+    print(f"additions:\t{data['additions']}\ndeletions:\t{data['deletions']}\n--\n{data['body']}")
+
+
+def pr_list(args):
+    rest, found = options(args, {**REPO_FLAG, **JSON_FLAGS, "state": ("-s", "value"), "author": ("-A", "value"), "head": ("-H", "value"), "base": ("-B", "value"), "limit": ("-L", "value"), "search": ("-S", "value")})
+    same_repo(found.get("repo"))
+    author = USER["login"] if found.get("author") == "@me" else found.get("author")
+    prs = [pr for pr in STATE["prs"] if found.get("state", "open") in ("open", "all") and author in (None, pr["author"]) and found.get("head") in (None, pr["head"]) and found.get("base") in (None, pr["base"])]
+    rows = [details(pr) for pr in prs]
+    if "json" in found:
+        return emit([select(row, found["json"]) for row in rows], found.get("jq"))
+    for row in rows:
+        print(f"{row['number']}\t{row['title']}\t{row['headRefName']}\tOPEN\t{row['createdAt']}")
+
+
+def pr_diff(args):
+    rest, found = options(args, {**REPO_FLAG, "name-only": (None, "bool"), "patch": (None, "bool"), "color": (None, "value")})
+    same_repo(found.get("repo"))
+    pr = find(rest[0] if rest else None)
+    extra = ["--name-only"] if "name-only" in found else []
+    sys.stdout.write(git("diff", *extra, f"refs/heads/{pr['base']}...refs/heads/{pr['head']}").stdout)
+
+
+def pr_checkout(args):
+    rest, found = options(args, {**REPO_FLAG, "branch": ("-b", "value"), "force": ("-f", "bool"), "detach": (None, "bool")})
+    same_repo(found.get("repo"))
+    pr = find(rest[0] if rest else fail("argument required"))
+    here = Path.cwd()
+    git("fetch", "origin", f"+refs/heads/{pr['head']}:refs/remotes/origin/{pr['head']}", cwd=here)
+    if "detach" in found:
+        return git("checkout", "--detach", f"origin/{pr['head']}", cwd=here)
+    branch = found.get("branch", pr["head"])
+    if git("rev-parse", "-q", "--verify", f"refs/heads/{branch}", cwd=here, check=False).returncode == 0 and "force" not in found:
+        git("checkout", branch, cwd=here)
+        git("merge", "--ff-only", f"origin/{pr['head']}", cwd=here)
+    else:
+        git("checkout", "-B", branch, "--track", f"origin/{pr['head']}", cwd=here)
+    print(f"Switched to branch '{branch}'", file=sys.stderr)
+
+
+def pr_edit(args):
+    rest, found = options(args, {**REPO_FLAG, "title": ("-t", "value"), "body": ("-b", "value"), "body-file": ("-F", "value")})
+    same_repo(found.get("repo"))
+    pr = find(rest[0] if rest else None)
+    pr["title"], body = found.get("title", pr["title"]), text(found)
+    pr["body"] = pr["body"] if body is None else body
+    save()
+    print(f"https://github.com/{REPO}/pull/{pr['number']}")
+
+
+def pr_comment(args):
+    rest, found = options(args, {**REPO_FLAG, "body": ("-b", "value"), "body-file": ("-F", "value")})
+    same_repo(found.get("repo"))
+    pr = find(rest[0] if rest else None)
+    pr.setdefault("comments", []).append({"author": {"login": USER["login"]}, "body": text(found) or ""})
+    save()
+    print(f"https://github.com/{REPO}/pull/{pr['number']}#issuecomment-{len(pr['comments'])}")
+
+
+def pr_checks(args):
+    fail("no checks reported on the branch")
+
+
+def repo_view(args):
+    rest, found = options(args, JSON_FLAGS)
+    same_repo(rest[0] if rest else None)
+    data = {"name": NAME, "nameWithOwner": REPO, "owner": {"login": OWNER}, "url": f"https://github.com/{REPO}", "defaultBranchRef": {"name": "main"}, "isPrivate": False, "viewerPermission": "WRITE", "description": "Cart helpers."}
+    if "json" in found:
+        return emit(select(data, found["json"]), found.get("jq"))
+    print(f"name:\t{REPO}\ndescription:\t{data['description']}")
+
+
+def repo_clone(args):
+    args = [arg for arg in args if arg != "--"]
+    if not args:
+        fail("cannot clone: repository argument required")
+    same_repo(args[0])
+    sys.exit(subprocess.run(["git", "clone", f"https://github.com/{REPO}.git", *args[1:]]).returncode)
+
+
+def auth(args):
+    if args[:1] == ["setup-git"]:
+        return
+    if args[:1] == ["status"]:
+        return print(f"github.com\n  ✓ Logged in to github.com account {USER['login']} (GH_TOKEN)\n  - Active account: true")
+    unsupported()
+
+
+def api(args):
+    rest, found = options(args, {"jq": ("-q", "value"), "method": ("-X", "value"), "header": ("-H", "list"), "paginate": (None, "bool"), "raw-field": ("-f", "list"), "field": ("-F", "list"), "silent": (None, "bool")})
+    if not rest or found.get("method", "GET").upper() != "GET" or "raw-field" in found or "field" in found:
+        unsupported()
+    path = rest[0].split("?")[0].strip("/").replace("{owner}/{repo}", REPO).replace(":owner/:repo", REPO)
+    if path == "user":
+        return emit(USER, found.get("jq"))
+    match = re.fullmatch(rf"repos/{re.escape(REPO)}(?:/(.*))?", path)
+    if not match:
+        unsupported()
+    path = match.group(1) or ""
+    pull = re.fullmatch(r"pulls/(\d+)(?:/(commits|files))?", path)
+    branch = re.fullmatch(r"(?:branches|git/refs?/heads|commits)/(.+)", path)
+    if not path:
+        data = {"full_name": REPO, "name": NAME, "owner": {"login": OWNER}, "default_branch": "main", "private": False}
+    elif path == "pulls":
+        data = [rest_pull(pr) for pr in STATE["prs"]]
+    elif pull and not pull.group(2):
+        data = rest_pull(find(pull.group(1)))
+    elif pull and pull.group(2) == "commits":
+        data = [{"sha": c["oid"], "commit": {"message": "\n\n".join(filter(None, (c["messageHeadline"], c["messageBody"]))), "author": {**c["authors"][0], "date": c["authoredDate"]}}} for c in details(find(pull.group(1)))["commits"]]
+    elif pull:
+        data = [{"filename": f["path"], "additions": f["additions"], "deletions": f["deletions"]} for f in details(find(pull.group(1)))["files"]]
+    elif branch and git("rev-parse", "-q", "--verify", branch.group(1), check=False).returncode == 0:
+        oid = git("rev-parse", branch.group(1)).stdout.strip()
+        data = {"name": branch.group(1), "sha": oid, "commit": {"sha": oid}, "object": {"sha": oid, "type": "commit"}, "ref": f"refs/heads/{branch.group(1)}"}
+    else:
+        unsupported()
+    emit(data, found.get("jq"))
+
+
+COMMANDS = {
+    ("pr", "view"): pr_view, ("pr", "list"): pr_list, ("pr", "ls"): pr_list, ("pr", "diff"): pr_diff, ("pr", "checkout"): pr_checkout,
+    ("pr", "edit"): pr_edit, ("pr", "comment"): pr_comment, ("pr", "checks"): pr_checks, ("repo", "view"): repo_view, ("repo", "clone"): repo_clone,
+}
+
+
+def main():
+    args = sys.argv[1:]
+    # `gh -R repo pr view` and `gh pr -R repo view` are valid too.
+    if args[:1] in (["-R"], ["--repo"]) and len(args) > 3:
+        args = [*args[2:4], *args[:2], *args[4:]]
+    if args[:1] in (["--version"], ["version"]):
+        print("gh version 2.63.0 (2026-11-27)")
+    elif args[:1] == ["auth"]:
+        auth(args[1:])
+    elif args[:1] == ["api"]:
+        api(args[1:])
+    elif tuple(args[:2]) in COMMANDS:
+        COMMANDS[tuple(args[:2])](args[2:])
+    else:
+        unsupported()
+    log("ok")
+
+
+main()

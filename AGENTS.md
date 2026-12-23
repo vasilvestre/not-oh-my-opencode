@@ -41,6 +41,7 @@ A showcase of OpenCode v2 bricks: 12 agents, 6 commands, 4 instruction files, 10
 | Change what the installer does | `install.mjs` | Writes only inside the config directory |
 | Change the harness package | `harness/index.js` | `registry` of 14 plugins; options `disabled`, `plugins`, `log`, `instructions`, `skills` |
 | Run or extend the benchmark | `harness/bench/README.md` | Tasks in `tasks/`, fixtures in `fixtures/` |
+| Compare a request with and without AWF | `harness/bench/harbor/pr-bench/README.md` | Local GitHub, squash and rebase scenarios |
 | Build or run the Harbor suites | `harness/bench/harbor/README.md` | Docker image, generated `*-noawf` suites, public tooling |
 | Change the published page | `site/build.mjs` | Generates it from this repository, no content of its own |
 | Change a plugin | Its own repository | The submodule stays a submodule |
@@ -80,6 +81,8 @@ node harness/bench/selftest.mjs
 node harness/bench/harbor/sync-control.mjs --check
 node harness/bench/harbor/public/make-jobs.mjs --check
 node harness/bench/harbor/public/selftest.mjs
+python3 harness/bench/harbor/pr-bench/scenario.py selftest
+node harness/bench/harbor/pr-bench/bench.mjs sync --check
 node measure.mjs --days 7       # effect table from ~/.local/share/opencode/plugin-metrics.jsonl
 node site/build.mjs             # regenerate site/dist/index.html from the repository
 node install.mjs --interactive  # pick plugins, agents and commands; needs a TTY
