@@ -37,10 +37,19 @@ if (jobConcurrencyFlag !== undefined && !/^[1-9]\d*$/.test(jobConcurrencyFlag)) 
   console.error('run.mjs: --job-concurrency must be a positive integer')
   process.exit(2)
 }
+// --slots N: a pool of N places shared by every run started with --slots on
+// this machine. Each place runs one job, one trial at a time, so N trials run
+// at once in total, whichever runs they belong to, and a run that ends hands
+// its places to the others instead of leaving them empty.
+const slotsFlag = flag('--slots')
+if (slotsFlag !== undefined && !/^[1-9]\d*$/.test(slotsFlag)) {
+  console.error('run.mjs: --slots must be a positive integer')
+  process.exit(2)
+}
 const [suiteName, subset] = args.filter((a, i) => !a.startsWith('--') && !args[i - 1]?.startsWith('--'))
 const suite = spec.suites[suiteName]
 if (!suite || !['smoke', 'calibrate', 'main', 'ablation', 'factorial'].includes(subset)) {
-  console.error('usage: run.mjs <suite> <smoke|calibrate|main|ablation|factorial> [--samples N] [--arms a,b] [--seed S] [--run-id ID] [--model provider/model] [--tasks ablation|a,b,c] [--print]')
+  console.error('usage: run.mjs <suite> <smoke|calibrate|main|ablation|factorial> [--samples N] [--arms a,b] [--seed S] [--run-id ID] [--model provider/model] [--tasks ablation|a,b,c] [--job-concurrency N | --slots N] [--print]')
   process.exit(2)
 }
 
@@ -114,9 +123,11 @@ const requestedJobConcurrency = Math.min(
   Number(jobConcurrencyFlag ?? resumed?.jobConcurrency ?? 1),
   totalConcurrency,
 )
-const jobConcurrency = Math.max(1, Math.floor(requestedJobConcurrency))
-const perJobConcurrency =
-  resumed?.perJobConcurrency ?? Math.max(1, Math.floor(totalConcurrency / jobConcurrency))
+const slots = slotsFlag ? Number(slotsFlag) : null
+const jobConcurrency = slots ?? Math.max(1, Math.floor(requestedJobConcurrency))
+const perJobConcurrency = slots
+  ? 1
+  : (resumed?.perJobConcurrency ?? Math.max(1, Math.floor(totalConcurrency / jobConcurrency)))
 
 // Which tasks this run keeps: every task of the job files, or part of them.
 const tasksFlag = flag('--tasks')
@@ -146,6 +157,7 @@ const manifest = resumed ?? {
   dataset: suite.dataset,
   jobConcurrency,
   perJobConcurrency,
+  slots,
   startedAt: new Date().toISOString(),
   plan,
 }
@@ -259,6 +271,52 @@ if (missingJobs.length) {
   process.exit(2)
 }
 
+// The shared pool: one lock file per place, holding the owner's pid. A file
+// whose process is gone is a place freed by a crash.
+const SLOTS_DIR = path.join(ROOT, 'harness/bench/harbor/jobs/public/.slots')
+const held = new Set()
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+function alive(pid) {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return error.code === 'EPERM'
+  }
+}
+async function acquireSlot(jobName) {
+  fs.mkdirSync(SLOTS_DIR, { recursive: true })
+  for (;;) {
+    for (let i = 0; i < slots; i += 1) {
+      const file = path.join(SLOTS_DIR, `slot-${i}`)
+      try {
+        fs.writeFileSync(file, JSON.stringify({ pid: process.pid, runId, job: jobName, since: new Date().toISOString() }), { flag: 'wx' })
+        held.add(file)
+        return file
+      } catch (error) {
+        if (error.code !== 'EEXIST') throw error
+        let owner = null
+        try {
+          owner = JSON.parse(fs.readFileSync(file, 'utf8'))
+        } catch {}
+        if (owner && Number.isInteger(owner.pid) && !alive(owner.pid)) fs.rmSync(file, { force: true })
+      }
+    }
+    await sleep(5000)
+  }
+}
+function releaseSlot(file) {
+  if (!file) return
+  held.delete(file)
+  fs.rmSync(file, { force: true })
+}
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => {
+    for (const file of held) fs.rmSync(file, { force: true })
+    process.exit(130)
+  })
+}
+
 let next = 0
 async function worker() {
   while (next < plan.length) {
@@ -270,7 +328,8 @@ async function worker() {
       console.log(`[${index + 1}/${plan.length}] ${jobName}: already done, skipping`)
       continue
     }
-    console.log(`[${index + 1}/${plan.length}] ${jobName}`)
+    const slot = slots ? await acquireSlot(jobName) : null
+    console.log(`[${index + 1}/${plan.length}] ${jobName}${slot ? ` (${path.basename(slot)})` : ''}`)
     await new Promise((resolve) => {
       const child = spawn(
         path.join(ROOT, 'harness/bench/harbor/run-harbor.sh'),
@@ -281,6 +340,7 @@ async function worker() {
       const done = (code) => {
         if (settled) return
         settled = true
+        releaseSlot(slot)
         if (code !== 0) console.error(`run.mjs: ${jobName} exited ${code}; continuing`)
         resolve()
       }
