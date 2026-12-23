@@ -134,6 +134,14 @@ function timedOutOnProvider(trialDir) {
   }
 }
 
+// The tasks' test.sh downloads uv to run pytest, and writes reward 0 when that
+// fails: a zero without a single test run. All three signs are needed, so an
+// agent that broke its own container (no curl, say) still fails.
+function testsNeverRan(trialDir) {
+  const log = readText(path.join(trialDir, 'verifier', 'test-stdout.txt')) ?? ''
+  return /curl: \(\d+\)/.test(log) && /uvx?: command not found/.test(log) && !log.includes('test session starts')
+}
+
 function sessionTokens(trialDir) {
   const source = path.join(trialDir, 'agent', 'opencode-v2', 'xdg-data', 'opencode', 'opencode.db')
   if (!fs.existsSync(source)) return null
@@ -275,6 +283,7 @@ export function parseTrial(trialDir) {
   else if (exceptionType === 'AgentTimeoutError') outcome = 'timeout'
   else if (exception) outcome = 'agent-error'
   else outcome = 'fail'
+  if (['fail', 'timeout', 'agent-error'].includes(outcome) && testsNeverRan(trialDir)) outcome = 'infra'
 
   const harbor = result.agent_result ?? {}
   const tokens = sessionTokens(trialDir) ?? {
