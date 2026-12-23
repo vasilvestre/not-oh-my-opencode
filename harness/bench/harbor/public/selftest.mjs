@@ -123,6 +123,21 @@ for (const [name, want] of [['c__w', 'provider'], ['c__v', 'provider'], ['c__r',
   assert.equal(parseTrial(dir).outcome, want, name)
   fs.rmSync(dir, { recursive: true })
 }
+// A zero because uv could not be downloaded is no result. A zero from tests that
+// ran, or from a container without curl, stays a failure.
+const noUv = 'curl: (6) Could not resolve host: astral.sh\n/tests/test.sh: line 19: uvx: command not found\n'
+for (const [name, exception, log, want] of [
+  ['c__u', null, noUv, 'infra'],
+  ['c__s', 'AgentTimeoutError', noUv, 'infra'],
+  ['c__o', null, `${noUv}=== test session starts ===\n1 failed\n`, 'fail'],
+  ['c__q', null, 'curl: command not found\nuvx: command not found\n', 'fail'],
+]) {
+  const dir = trial('bare-s5', name, { arm: 'untested', task: 'c', reward: 0, exception })
+  fs.mkdirSync(path.join(dir, 'verifier'), { recursive: true })
+  fs.writeFileSync(path.join(dir, 'verifier', 'test-stdout.txt'), log)
+  assert.equal(parseTrial(dir).outcome, want, name)
+  fs.rmSync(dir, { recursive: true })
+}
 
 // run.json records the harness image of each versioned arm.
 fs.writeFileSync(
