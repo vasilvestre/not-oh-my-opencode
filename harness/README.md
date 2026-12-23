@@ -36,6 +36,7 @@ same hooks twice.
 | `log` | boolean or path | Passed to every plugin that does not set its own `log` |
 | `instructions` | boolean or string array | `true` or absent loads the three default rule files; an array selects ids; `false` skips them |
 | `skills` | boolean or string array | `true` or absent registers every bundled skill; an array selects ids; `false` skips them |
+| `skillReloads` | boolean | Absent or `false` answers a repeated load of a skill with one line; `true` sends the whole skill each time |
 
 ```json
 {
@@ -90,6 +91,7 @@ The harness ships copies of the root `instructions/` and `skills/` folders.
 
 - **Instructions**: `true` or absent adds `workspace-hygiene` and `measuring` to every session through the `context` hook, plus `tool-routing` when `shell-guard` is disabled or fails to load, because that plugin enforces most of its rules in code. Pass an array of ids to choose your own set, for example `["workspace-hygiene", "measuring", "github"]`. The array replaces the defaults. `github` is opt-in: it tells the agent to use `gh`, never `webfetch`, on GitHub. Pass `false` to add none.
 - **Skills**: `true` or absent registers the 10 skills in `skills/`. A skill whose id already exists is left alone, so a copy installed by skills.sh wins and never duplicates. Pass `false` or an array of ids to narrow the set.
+- **Repeated skill loads**: when a skill's text is already in the conversation, loading it again returns one line saying so, for any skill, bundled or not. Once compaction removes the text, the next load returns it in full. Set `skillReloads` to `true` to turn this off.
 
 ```json
 {

@@ -29,6 +29,7 @@ harness/
 | Add or remove a mounted plugin | `index.js` | Import it, add it to `registry`, add the dependency |
 | Change option handling | `setupPlugins` in `index.js` | Reads `disabled`, `plugins` per-plugin map, `log` |
 | Register instructions and skills | `setupInstructions`, `setupSkills` in `index.js` | Reads `instructions` and `skills` options, fails soft |
+| Change how a repeated skill load is answered | `setupSkillReloads` in `index.js` | Reads the last request's messages, option `skillReloads` |
 | Change plugin name keys | `registry` in `index.js` | Keys match the names used in `disabled` and `plugins` |
 | Write or change a test | `index.test.mjs` | `node --test index.test.mjs` |
 | Update plugin dependencies | `update-deps.mjs` | Sets each dependency to latest published, bumps patch |
