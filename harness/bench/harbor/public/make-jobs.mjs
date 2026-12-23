@@ -28,21 +28,32 @@ const providerEnv = [
 // so the arms that use the harness mount it from the bench image, read-only.
 // /usr/local/sbin is on root's PATH in Debian, Ubuntu and python images and is
 // empty there; check-images.sh verifies both for every task image.
+const mount = (image, subpath, target) => ({
+  type: 'image',
+  source: image,
+  target,
+  read_only: true,
+  image: { subpath },
+})
 function bundleMounts(image) {
-  const mount = (subpath, target) => ({
-    type: 'image',
-    source: image,
-    target,
-    read_only: true,
-    image: { subpath },
-  })
   return [
-    mount('opt/opencode-harness', '/opt/opencode-harness'),
-    mount('opt/awf', '/opt/awf'),
-    mount('opt/opencode-dots', '/opt/opencode-dots'),
-    mount('opt/harness-bin', '/usr/local/sbin'),
+    mount(image, 'opt/opencode-harness', '/opt/opencode-harness'),
+    mount(image, 'opt/awf', '/opt/awf'),
+    mount(image, 'opt/opencode-dots', '/opt/opencode-dots'),
+    mount(image, 'opt/harness-bin', '/usr/local/sbin'),
   ]
 }
+
+// Node, OpenCode and uv, the same in every arm (see Dockerfile.tools). Harbor
+// finds the pinned OpenCode in place and downloads nothing. The task tests
+// still try to install uv; when that fails, they find this one on PATH.
+const TOOLS_IMAGE = `opencode-bench-tools:${spec.opencodeVersion}`
+const TOOLS_MOUNTS = [
+  mount(TOOLS_IMAGE, 'opt/bench-tools/nvm', '/root/.nvm'),
+  mount(TOOLS_IMAGE, 'opt/bench-tools/opencode-v2', '/root/.harbor/agents/opencode-v2'),
+  mount(TOOLS_IMAGE, 'opt/bench-tools/uv/uv', '/usr/local/bin/uv'),
+  mount(TOOLS_IMAGE, 'opt/bench-tools/uv/uvx', '/usr/local/bin/uvx'),
+]
 
 const PERMISSIONS = ['read', 'glob', 'grep', 'list', 'edit', 'write', 'shell', 'mcp.use'].map((action) => ({
   action,
@@ -72,7 +83,7 @@ function awfRoute(model) {
 // image by snapshot-skills.sh. The arm name carries the version, for example
 // `harness-0.2.6`, so reports and the leaderboard say which harness ran.
 const ARMS = {
-  // Plain OpenCode: no plugin, no skill, no mount.
+  // Plain OpenCode: no plugin, no skill, no harness mount.
   bare: () => ({ plugins: [], mounts: null, skills: [], extra: [] }),
   // Every harness plugin and skill except AWF.
   harness: (v) => ({
@@ -204,10 +215,9 @@ function jobFor(suiteName, suite, subset, arm, parts, tasks, env) {
     ],
     datasets: [{ name: suite.dataset.name, ref: suite.dataset.ref, task_names: taskNames }],
   }
-  const environment = {}
-  if (parts.mounts) environment.mounts = parts.mounts
+  const environment = { mounts: [...TOOLS_MOUNTS, ...(parts.mounts ?? [])] }
   if (spec.extraDockerCompose?.length) environment.extra_docker_compose = spec.extraDockerCompose
-  if (Object.keys(environment).length) config.environment = environment
+  config.environment = environment
   if (parts.extra.length) config.extra_instructions = parts.extra
   return config
 }
