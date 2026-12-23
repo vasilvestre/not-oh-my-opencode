@@ -9,7 +9,6 @@ The bench has three modes. `--prepare-only` runs the full preflight, builds the 
 | File | Role |
 | --- | --- |
 | `bench.mjs` | CLI test bench: preflight, image build, task prep, job generation, run, report |
-| `suggestions.mjs` | Reads AWF gap records and shows uncovered signatures, suggested workflow names, pack definitions, and spec files |
 | `specs/bench-fix.json` | Worked spec for the `bench` pack, workflow `bench-fix`, and task `fix-add-bug` |
 | `specs/bench-fix-wait.json` | Same task and workflow with an instruction that calls `awf_run` with `wait: true` |
 | `specs/review-gap.json` | Direct fix and `bench-fix` run against the `review-gap` task |
@@ -119,31 +118,13 @@ The direct control on the same task passed with both `opencode-go/deepseek-v4.1-
 node harness/bench/workflows/bench.mjs --spec harness/bench/workflows/specs/review-gap-review.json --runs 1
 ```
 
-## Suggested workflows from gap records
-
-`suggestions.mjs` reads AWF gap records and shows signatures that no workflow caught. It imports `summarizeGaps` and `suggestedWorkflow` from `plugins/opencode-awf/lib/gaps.js` and does not change that module.
-
-```bash
-node harness/bench/workflows/suggestions.mjs [--gaps PATH] [--pack DIR] [--specs DIR] [--json]
-```
-
-The default gaps path is `$HOME/.local/share/opencode/awf/gaps.jsonl`. `suggestedWorkflow()` maps each uncovered signature to a workflow name. For example, `github:pr-create` maps to `create-pr` and `deps:update` maps to `update-dependencies`.
-
-With `--pack`, the script checks whether the manifest or a workflow file defines each suggested name. With `--specs`, it checks whether `<specs>/<suggested>.json` exists. It also lists existing workflows that matched gap records. The script reports only; it never creates a workflow YAML or a spec file.
-
-On the current machine the gaps file has two uncovered signatures: `github:pr-create` maps to `create-pr`, and `deps:update` maps to `update-dependencies`. The `bench` pack defines neither, and `specs/` has no spec for either.
-
-To turn a suggestion into a testable candidate, add the workflow YAML and prompts to a pack, add its name to the manifest, write `specs/<suggested>.json`, and run `--prepare-only` first.
-
 ## Validation without a model call
 
 Run these from the repository root. Every command must exit 0.
 
 ```bash
 node --check harness/bench/workflows/bench.mjs
-node --check harness/bench/workflows/suggestions.mjs
 node harness/bench/workflows/bench.mjs --help
-node harness/bench/workflows/suggestions.mjs --pack harness/bench/harbor/bench-pack --specs harness/bench/workflows/specs
 node harness/bench/workflows/bench.mjs --spec harness/bench/workflows/specs/bench-fix.json --prepare-only --runs 1 --run-dir /tmp/opencode/awf-bench-prepare
 node harness/bench/selftest.mjs
 ```
