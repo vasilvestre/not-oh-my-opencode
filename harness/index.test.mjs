@@ -9,7 +9,9 @@ import {
   registry,
   setupInstructions,
   setupPlugins,
+  setupSkillReloads,
   setupSkills,
+  skillReloadNote,
 } from './index.js'
 
 const savedLogEnv = process.env.OPENCODE_PLUGIN_LOG
@@ -160,4 +162,96 @@ test('an empty or missing options object mounts every plugin', async () => {
   }
   await setupPlugins(plugins, {})
   assert.deepEqual(count, ['a', 'b'])
+})
+
+const BODY = '<skill_content name="git-master">\n# Skill: git-master\nrules\n</skill_content>'
+
+async function skillReloads(allowed) {
+  const hooks = {}
+  const logged = []
+  const register = async (name, fn) => {
+    hooks[name] = fn
+  }
+  const active = await setupSkillReloads({ session: { hook: register }, tool: { hook: register } }, allowed, (...entry) =>
+    logged.push(entry),
+  )
+  const request = (messages, sessionID = 's1') => hooks.context({ sessionID, messages })
+  const load = (text = BODY, { sessionID = 's1', tool = 'skill', wrap = true } = {}) => {
+    const event = {
+      tool,
+      sessionID,
+      status: 'completed',
+      result: {
+        output: { directory: '/skills/git-master', content: text },
+        content: wrap ? [{ type: 'text', text }] : text,
+        metadata: { name: 'git-master' },
+      },
+    }
+    hooks['execute.after'](event)
+    return event.result
+  }
+  return { active, hooks, logged, request, load }
+}
+
+const loaded = (value, type = 'text') => [
+  { role: 'user', content: [{ type: 'text', text: 'fix the repo' }] },
+  { role: 'tool', content: [{ type: 'tool-result', name: 'skill', result: { type, value } }] },
+]
+
+test('a skill whose body is in the request is answered with one line', async () => {
+  const { request, load, logged } = await skillReloads()
+  request([])
+  assert.equal(load().content[0].text, BODY)
+  for (const messages of [loaded(BODY), loaded([{ type: 'text', text: BODY }], 'content')]) {
+    request(messages)
+    const result = load()
+    assert.equal(result.content, skillReloadNote('git-master'))
+    assert.deepEqual(result.output, { directory: '/skills/git-master', content: skillReloadNote('git-master') })
+    assert.deepEqual(result.metadata, { name: 'git-master' })
+  }
+  assert.deepEqual(logged, Array(2).fill(['skill', { action: 'block', kind: 'repeat' }]))
+})
+
+test('a skill the user invoked counts as loaded', async () => {
+  const { request, load } = await skillReloads()
+  request([{ role: 'user', content: [{ type: 'text', text: BODY }] }])
+  assert.equal(load(BODY, { wrap: false }).content, skillReloadNote('git-master'))
+})
+
+test('a second load in the same step is a repeat', async () => {
+  const { request, load } = await skillReloads()
+  request([])
+  assert.equal(load().content[0].text, BODY)
+  assert.equal(load().content, skillReloadNote('git-master'))
+})
+
+test('a skill loads in full again once its body left the context', async () => {
+  const { request, load } = await skillReloads()
+  request(loaded(BODY))
+  assert.equal(load().content, skillReloadNote('git-master'))
+  request([{ role: 'user', content: [{ type: 'text', text: 'summary after compaction' }] }])
+  assert.equal(load().content[0].text, BODY)
+  request(loaded(skillReloadNote('git-master')))
+  assert.equal(load().content[0].text, BODY)
+})
+
+test('another skill, session or tool is not a repeat', async () => {
+  const { request, load, hooks } = await skillReloads()
+  request(loaded(BODY))
+  request([], 's2')
+  const other = BODY.replaceAll('git-master', 'debugging')
+  assert.equal(load(other).content[0].text, other)
+  assert.equal(load(BODY, { sessionID: 's2' }).content[0].text, BODY)
+  assert.equal(load(BODY, { sessionID: 'unseen' }).content[0].text, BODY)
+  assert.equal(load(BODY, { tool: 'read' }).content[0].text, BODY)
+  const failed = { tool: 'skill', sessionID: 's1', status: 'error', error: { message: 'no' } }
+  hooks['execute.after'](failed)
+  assert.deepEqual(failed.error, { message: 'no' })
+})
+
+test('skillReloads: true keeps the OpenCode behavior', async () => {
+  const { active, hooks } = await skillReloads(true)
+  assert.equal(active, false)
+  assert.deepEqual(hooks, {})
+  assert.equal(await setupSkillReloads({}), false)
 })

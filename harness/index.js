@@ -13,7 +13,8 @@
 //       "disabled": ["lsp-suggest"],
 //       "plugins": { "mcp-lazy": { "defer": "all" } },
 //       "instructions": ["workspace-hygiene", "measuring"],
-//       "skills": false
+//       "skills": false,
+//       "skillReloads": true
 //     } }
 //
 // background-resumer is not mounted: OpenCode v2.4+ delivers background results
@@ -198,6 +199,74 @@ export async function setupSkills(ctx, selection = true) {
   return added
 }
 
+// Text of a tool result: a string, a list of text parts, or the
+// { type, value } wrapper used in request messages.
+function resultText(content) {
+  if (typeof content === 'string') return content
+  if (Array.isArray(content)) {
+    return content.map((part) => (part?.type === 'text' && typeof part.text === 'string' ? part.text : '')).join('')
+  }
+  return content && typeof content === 'object' && 'value' in content ? resultText(content.value) : ''
+}
+
+const SKILL_BLOCK = /^<skill_content name="([^"]*)">/
+const MAX_SESSIONS = 200
+
+export const skillReloadNote = (name) =>
+  `Skill "${name}" is already loaded: its full instructions are earlier in this conversation. ` +
+  'Do not load it again. Continue the task with the next concrete step, or finish if the task is done.'
+
+// Some models load the same skill again and again, and OpenCode answers each
+// call with the whole body: one benchmark trial loaded git-master 57 times and
+// reached a 204k context. Answer a repeat with one line.
+//
+// "Already loaded" is read from the messages of the latest request, not from a
+// counter. After a compaction or a revert the body is no longer there, so the
+// next load returns it in full.
+export async function setupSkillReloads(ctx, allowed = false, log = () => {}) {
+  if (allowed === true) return false
+  if (typeof ctx?.session?.hook !== 'function' || typeof ctx?.tool?.hook !== 'function') return false
+  const visible = new Map()
+
+  await ctx.session.hook('context', (event) => {
+    if (!event?.sessionID || !Array.isArray(event.messages)) return
+    const bodies = new Set()
+    for (const message of event.messages) {
+      if (!Array.isArray(message?.content)) continue
+      for (const part of message.content) {
+        const text = part?.type === 'tool-result' ? resultText(part.result) : part?.type === 'text' ? part.text : ''
+        if (typeof text === 'string' && SKILL_BLOCK.test(text)) bodies.add(text)
+      }
+    }
+    visible.delete(event.sessionID)
+    visible.set(event.sessionID, bodies)
+    if (visible.size > MAX_SESSIONS) visible.delete(visible.keys().next().value)
+  })
+
+  await ctx.tool.hook('execute.after', (event) => {
+    if (event?.tool !== 'skill' || event.status !== 'completed') return
+    // Without a request seen for this session, nothing proves the body is there.
+    const bodies = visible.get(event.sessionID)
+    const text = resultText(event.result?.content)
+    const name = SKILL_BLOCK.exec(text)?.[1]
+    if (!bodies || name === undefined) return
+    if (!bodies.has(text)) {
+      // Two loads of one skill in the same step: the second is a repeat too.
+      bodies.add(text)
+      return
+    }
+    const note = skillReloadNote(name)
+    const output = event.result.output
+    event.result = {
+      ...event.result,
+      content: note,
+      ...(output && typeof output === 'object' ? { output: { ...output, content: note } } : {}),
+    }
+    log('skill', { action: 'block', kind: 'repeat' })
+  })
+  return true
+}
+
 export default {
   id: 'vasilvestre.opencode-harness',
   async setup(ctx) {
@@ -205,5 +274,6 @@ export default {
     const options = ctx.options ?? {}
     await setupInstructions(ctx, options.instructions, enabled)
     await setupSkills(ctx, options.skills)
+    await setupSkillReloads(ctx, options.skillReloads, makeLogger('opencode-harness', options))
   },
 }
