@@ -107,6 +107,22 @@ fs.writeFileSync(path.join(toolOnly, 'agent', 'opencode-v2.txt'), `${JSON.string
 // An agent timeout is a failure unless the verifier still passes it.
 trial('harness-awf-s3', 'c__t', { arm: 'harness-awf', task: 'c', reward: 1, exception: 'AgentTimeoutError', input: 2000, cache: 1500 })
 trial('harness-awf-s3', 'b__t', { arm: 'harness-awf', task: 'b', reward: 0, exception: 'AgentTimeoutError', input: 2000, cache: 1500 })
+// A timeout that ends on a retry of the provider is the provider's, whatever the
+// reward; a retry the agent recovered from changes nothing.
+const retry = { type: 'retry', error: { type: 'provider.transport', message: 'Timed out waiting for response headers' } }
+for (const [name, reward, events] of [
+  ['c__w', 0, [{ type: 'text' }, retry]],
+  ['c__v', 1, [{ type: 'text' }, retry]],
+  ['c__r', 0, [retry, { type: 'text' }]],
+]) {
+  const dir = trial('bare-s4', name, { arm: 'waiting', task: 'c', reward, exception: 'AgentTimeoutError' })
+  fs.writeFileSync(path.join(dir, 'agent', 'opencode-v2.txt'), events.map((e) => `${JSON.stringify(e)}\n`).join(''))
+}
+for (const [name, want] of [['c__w', 'provider'], ['c__v', 'provider'], ['c__r', 'timeout']]) {
+  const dir = path.join(root, 'bare-s4', name)
+  assert.equal(parseTrial(dir).outcome, want, name)
+  fs.rmSync(dir, { recursive: true })
+}
 
 // run.json records the harness image of each versioned arm.
 fs.writeFileSync(
