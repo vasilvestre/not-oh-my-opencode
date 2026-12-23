@@ -1,0 +1,77 @@
+# Pull request bench
+
+Does AWF help with the work it was built for? Each trial gives the agent one
+plain request, such as "Rebase pull request #12 on acme/widgets onto its base
+branch and push it". The request never names AWF, a workflow or a skill.
+
+| Arm | What the agent has |
+| --- | --- |
+| `harness` | Every harness plugin and skill, the AWF plugin off |
+| `harness-awf` | The same, plus the AWF plugin, its generated skills and `awf_run` |
+
+The image, the model and the request are the same in both arms. In
+`harness-awf` the agent must choose the workflow by itself, so the bench
+measures the skill descriptions and the workflow together.
+
+This is not what the public suites measure. There, an instruction forces the
+`bench-task` workflow, which only adds a review to an open task.
+
+## Scenarios
+
+| Scenario | What it tests | AWF workflow |
+| --- | --- | --- |
+| `squash-simple` | Four commits into one | `squash-pr`, shell only |
+| `squash-base-moved` | The base moved: a reset to `origin/main` reverts it | `squash-pr`, shell only |
+| `squash-already-done` | One commit already: nothing should be pushed | `squash-pr`, shell only |
+| `rebase-clean` | Behind its base, no conflict | `rebase-pr`, which skips it |
+| `rebase-conflict` | One conflict, both sides must survive | `rebase-pr`, one model step |
+| `rebase-two-conflicts` | Two stops, both sides must survive | `rebase-pr`, two model steps |
+
+`rebase-pr` was written for conflicting pull requests and skips the others,
+while its skill offers to rebase any pull request. `rebase-clean` shows what
+that costs. It stays in the bench: a user asks for it in the same words.
+
+## The local GitHub
+
+`scenario.py` builds a bare repository, two pull requests and a clone in
+`/app`. A Git `insteadOf` rule serves `https://github.com/acme/widgets` from
+disk. `gh` is a small script that reads the same repository. It logs each call
+it refuses, and the report lists them. Nothing leaves the container.
+
+The score reads only what was pushed: the pull request branch, `main`, the
+other pull request, the authors, the commits, the diff, and the code itself.
+
+## Run it
+
+From the repository root, after `harness/bench/harbor/build.sh`:
+
+```bash
+B=harness/bench/harbor/pr-bench/bench.mjs
+node $B build
+node $B check                      # no model call
+node $B run --samples 1 --run-id pr-smoke
+node $B run --samples 5 --run-id pr-1
+node $B report harness/bench/harbor/jobs/pr/pr-1 --price in=<usd>,cache=<usd>,out=<usd>
+```
+
+Five samples make 60 trials. A stopped run goes on with the same `--run-id`,
+once the half-finished job is moved away. Run `build` again after each
+`build.sh`: the images copy the harness they were built on.
+
+## Read the report
+
+- **AWF chosen**: how often the agent picked a workflow without being told.
+- **Workflow done**: the workflow ended well, with no failed model step.
+- **Warning**: the workflow ended well and the pushed state is still wrong.
+- **Spread**: how much the trials of one scenario differ. A workflow made of
+  shell steps should be more regular, even when the score is the same.
+
+Both requests end with a line that says the run is unattended. `opencode run`
+closes when the agent ends its turn, so a workflow started without `wait`
+would be cut off. An interactive session does not have that problem.
+
+## Change a scenario
+
+Edit `scenario.py`, run `python3 scenario.py selftest`, then
+`node bench.mjs sync`. The files under `tasks/` are generated, and CI fails
+when they drift.
