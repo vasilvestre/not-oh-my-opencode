@@ -244,6 +244,15 @@ for (const name of requiredEnv) {
   }
 }
 
+// The job files mount Node, OpenCode and uv from this image; build it once.
+const toolsImage = `opencode-bench-tools:${spec.opencodeVersion}`
+try {
+  execFileSync('docker', ['image', 'inspect', toolsImage], { stdio: 'ignore' })
+} catch {
+  console.log(`building ${toolsImage}`)
+  execFileSync('docker', ['build', '-f', path.join(HERE, '..', 'Dockerfile.tools'), '--build-arg', `OPENCODE_VERSION=${spec.opencodeVersion}`, '-t', toolsImage, path.join(HERE, '..', 'bench-pack')], { stdio: 'inherit' })
+}
+
 try {
   const current = harnessVersions()
   if (manifest.harness) {
