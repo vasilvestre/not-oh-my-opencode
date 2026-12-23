@@ -1,0 +1,260 @@
+/// The local pages that follow runs in progress, served by live.mjs and never published. They
+/// show progress and outcomes, no verdict: half a run says nothing about an arm.
+namespace board
+
+@derive(std.Json)
+pub struct LiveRun {
+    name: str
+    /// "running", "waiting", "finished" or "stopped".
+    state: str
+    series: str = ""
+    model: str = ""
+    opencode: str = ""
+    started: str = ""
+    sec: Option<f64> = .None
+    done: u64 = 0
+    total: u64 = 0
+    active: u64 = 0
+    /// Over the scored trials, failed ones included.
+    agent_sec: Option<f64> = .None
+    input: Option<f64> = .None
+    output: Option<f64> = .None
+    cost: Option<f64> = .None
+    priced: bool = false
+    analysis: bool = false
+}
+
+/// One task over every arm of a run.
+@derive(std.Json)
+pub struct LiveTask {
+    task: str
+    passes: u64 = 0
+    scored: u64 = 0
+    dropped: u64 = 0
+    context: Option<f64> = .None
+    context_max: Option<f64> = .None
+    sec: Option<f64> = .None
+    input: Option<f64> = .None
+    output: Option<f64> = .None
+    cost: Option<f64> = .None
+}
+
+/// What turning one harness switch on changes, from effects.mjs.
+@derive(std.Json)
+pub struct LiveSwitch {
+    name: str
+    first_request: Option<Est> = .None
+    input: Option<Est> = .None
+    cost: Option<Est> = .None
+    pass: Option<Est> = .None
+}
+
+@derive(std.Json)
+pub struct LiveTrial {
+    job: str
+    name: str
+    arm: str
+    task: str
+    sample: str = ""
+    /// An outcome of lib.mjs, or "running" or "stopped".
+    state: str
+    sec: Option<f64> = .None
+    input: Option<f64> = .None
+    output: Option<f64> = .None
+    context: Option<f64> = .None
+    cost: Option<f64> = .None
+    last: str = ""
+}
+
+@derive(std.Json)
+pub struct LiveEvent {
+    key: str
+    /// "text", "reasoning", "tool" or "error".
+    kind: str
+    name: str = ""
+    state: str = ""
+    at: str = ""
+    text: str = ""
+    result: str = ""
+}
+
+@derive(std.Json)
+pub struct Live {
+    view: str = "runs"
+    runs: Vec<LiveRun> = []
+    arms: Vec<str> = []
+    tasks: Vec<str> = []
+    trials: Vec<LiveTrial> = []
+    events: Vec<LiveEvent> = []
+    by_task: Vec<LiveTask> = []
+    switches: Vec<LiveSwitch> = []
+    records: Vec<Rec> = []
+    note: str = ""
+}
+
+pub fn live_page(l: Live) -> str {
+    if l.view == "run" { return live_shell(l.runs[0].name, live_run(l)) }
+    if l.view == "trial" { return live_shell("${l.trials[0].task} · ${l.trials[0].arm}", live_trial(l)) }
+    if l.view == "analysis" { return live_shell("${l.runs[0].name}: analysis", live_analysis(l)) }
+    live_shell("Runs", live_runs(l.runs))
+}
+
+fn live_shell(title: str, body: str) -> str {
+    let out = "<!doctype html>\n<html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'>"
+    out.push("<title>${esc(title)} · live runs</title><link rel='icon' href='data:,'><link rel='stylesheet' href='/style.css'><script type='module' src='/live.js'></script></head>")
+    out.push("<body><a class='skip' href='#main'>Skip to content</a><header><a class='home' href='/'>Live runs</a><span class='muted' id='status' role='status'></span><button type='button' id='pause' hidden>Pause</button></header>")
+    out.push("<main id='main'><h1>${esc(title)}</h1>$body</main><footer>Local page: it reads the job files and containers of this machine. A run in progress has no verdict. Record its report to compare the arms.</footer></body></html>\n")
+    out
+}
+
+fn live_state(state: str) -> str {
+    let look = match state {
+        "running" => ("on", "●")
+        "pass" => ("better", "✓")
+        "fail" => ("worse", "✗")
+        "timeout" => ("worse", "✗")
+        "agent-error" => ("worse", "✗")
+        "finished" => ("", "✓")
+        "waiting" => ("thin", "…")
+        _ => ("thin", "–")
+    }
+    "<span class='badge ${look.0}'>${look.1} ${esc(state)}</span>"
+}
+
+fn run_href(name: str) -> str { "/run/${esc(name)}" }
+
+fn trial_href(run: str, t: LiveTrial) -> str { "${run_href(run)}/${esc(t.job)}/${esc(t.name)}" }
+
+fn live_progress(r: LiveRun) -> str {
+    "<progress max='${if r.total == 0 { 1 } else { r.total }}' value='${r.done}' aria-label='Trials done'></progress> ${r.done} / ${r.total}"
+}
+
+fn live_runs(runs: Vec<LiveRun>) -> str {
+    if runs.is_empty() {
+        return "<section class='empty'><h2>No run on this machine</h2><p>Start one, then come back:</p><pre tabindex='0'><code>node $TOOLS/run.mjs tb21-hard main --run-id my-run</code></pre></section>"
+    }
+    let out = "<div class='scroll' tabindex='0' role='region' aria-label='Runs'><table><thead><tr><th scope='col'>Run</th><th scope='col'>State</th><th scope='col'>Trials done</th><th scope='col' class='n'>Active</th><th scope='col'>Suite</th><th scope='col'>Model</th><th scope='col'>OpenCode</th><th scope='col'>Started (UTC)</th><th scope='col' class='n'>Duration</th></tr></thead><tbody>"
+    for r in runs {
+        out.push("<tr><th scope='row'><a href='${run_href(r.name)}'>${esc(r.name)}</a></th><td>${live_state(r.state)}</td><td>${live_progress(r)}</td><td class='n'>${r.active}</td><td>${esc(r.series)}</td><td>${esc(r.model)}</td><td>${esc(r.opencode)}</td><td>${esc(r.started)}</td><td class='n'>${seconds(r.sec)}</td></tr>")
+    }
+    out.push("</tbody></table></div>")
+    out
+}
+
+fn live_run(l: Live) -> str {
+    let r = l.runs[0].clone()
+    let out = "<p class='lede'>${live_state(r.state)} ${esc(r.series)} · ${esc(r.model)} · OpenCode ${esc(r.opencode)} · started ${esc(r.started)} UTC · ${seconds(r.sec)}</p><p>${live_progress(r)} trials</p>"
+    out.push("<p>Scored trials, all together: ${seconds(r.agent_sec)} of agent time · ${tokens(r.input)} tokens in · ${tokens(r.output)} out · cost ${money(r.cost)}</p>")
+    if !r.priced { out.push(no_price(r.model)) }
+    if r.analysis { out.push("<p><a href='${run_href(r.name)}/analysis'>Analysis: scores with intervals, comparison of the arms, skills, fixed prompt</a></p>") }
+    else { out.push("<p class='muted'>The analysis opens when the run ends.</p>") }
+    let active = l.trials.filter { t => t.state == "running" }
+    out.push("<h2>Running now</h2>")
+    if active.is_empty() {
+        out.push("<p class='muted'>No trial is running.</p>")
+    } else {
+        out.push("<div class='scroll' tabindex='0' role='region' aria-label='Running trials'><table><thead><tr><th scope='col'>Task</th><th scope='col'>Arm</th><th scope='col'>Sample</th><th scope='col' class='n'>Since</th><th scope='col' class='n'>Context</th><th scope='col'>Last step</th></tr></thead><tbody>")
+        for t in active {
+            out.push("<tr><th scope='row'><a href='${trial_href(r.name, t)}'>${esc(t.task)}</a></th><td>${esc(t.arm)}</td><td>${esc(t.sample)}</td><td class='n'>${seconds(t.sec)}</td><td class='n'>${tokens(t.context)}</td><td class='last'>${esc(t.last)}</td></tr>")
+        }
+        out.push("</tbody></table></div>")
+    }
+    out.push(live_tasks(l.by_task))
+    out.push("<h2>Trial by trial</h2><p class='muted'>One badge per sample, then its peak context, agent time, input and output tokens, and cost. Provider and infra failures do not count in the score.</p><div class='scroll' tabindex='0' role='region' aria-label='Task by arm grid'><table class='grid'><thead><tr><th scope='col'>Task</th>")
+    for arm in l.arms { out.push("<th scope='col'>${esc(arm)}</th>") }
+    out.push("</tr></thead><tbody>")
+    for task in l.tasks {
+        out.push("<tr><th scope='row'>${esc(task)}</th>")
+        for arm in l.arms {
+            let cell = ""
+            for t in l.trials {
+                if t.arm == arm && t.task == task {
+                    cell.push("<a class='trial' href='${trial_href(r.name, t)}'>${esc(t.sample)} ${live_state(t.state)}</a>${live_numbers(t)}")
+                }
+            }
+            out.push("<td>${if cell.is_empty() { DASH } else { cell }}</td>")
+        }
+        out.push("</tr>")
+    }
+    out.push("</tbody></table></div>")
+    out
+}
+
+fn live_numbers(t: LiveTrial) -> str {
+    if t.state == "running" || t.state == "stopped" { return "" }
+    let out = "<small>${tokens(t.context)} ctx · ${seconds(t.sec)}<br>${tokens(t.input)} in · ${tokens(t.output)} out"
+    if t.cost is .Some(_) { out.push("<br>${money(t.cost)}") }
+    out.push("</small>")
+    out
+}
+
+fn no_price(model: str) -> str {
+    "<p class='muted'>No price given for this model, so no cost. Restart with <code>--price ${esc(model)}:in=&lt;usd&gt;,cache=&lt;usd&gt;,out=&lt;usd&gt;</code>, in dollars per million tokens.</p>"
+}
+
+fn live_tasks(tasks: Vec<LiveTask>) -> str {
+    let out = "<h2>Cost of each task</h2>"
+    if tasks.is_empty() {
+        out.push("<p class='muted'>No trial has ended yet.</p>")
+        return out
+    }
+    out.push("<p class='muted'>Every arm together, over the scored trials. Tokens and cost are means per trial.</p><div class='scroll' tabindex='0' role='region' aria-label='Cost of each task'><table class='counts'><thead><tr><th scope='col'>Task</th><th scope='col'>Passed / scored</th><th scope='col'>Not scored</th><th scope='col'>Peak context, median / max</th><th scope='col'>Agent time, median</th><th scope='col'>Tokens in</th><th scope='col'>Tokens out</th><th scope='col'>Cost</th></tr></thead><tbody>")
+    for t in tasks {
+        out.push("<tr><th scope='row'>${esc(t.task)}</th><td class='n'>${t.passes} / ${t.scored}</td><td class='n'>${t.dropped}</td><td class='n'>${tokens(t.context)} / ${tokens(t.context_max)}</td><td class='n'>${seconds(t.sec)}</td><td class='n'>${tokens(t.input)}</td><td class='n'>${tokens(t.output)}</td><td class='n'>${money(t.cost)}</td></tr>")
+    }
+    out.push("</tbody></table></div>")
+    out
+}
+
+fn live_analysis(l: Live) -> str {
+    let r = l.runs[0].clone()
+    let out = "<p><a href='${run_href(r.name)}'>Back to the run</a></p>"
+    if !l.note.is_empty() { out.push("<p class='warn'>${esc(l.note)}</p>") }
+    if l.records.is_empty() { return out }
+    let rec = l.records[0].clone()
+    if l.switches.is_empty() {
+        out.push(detail(rec))
+        return out
+    }
+    out.push("<h2>What each harness switch changes</h2><p class='muted'>The configurations with the switch on against those with it off, task by task, with 95% intervals. An interval that contains no change reads “inconclusive”.</p><div class='scroll' tabindex='0' role='region' aria-label='Switch effects'><table><thead><tr><th scope='col'>Switch</th><th scope='col'>Pass rate</th><th scope='col'>Input per trial</th><th scope='col'>Cost per trial</th><th scope='col' class='n'>First request</th></tr></thead><tbody>")
+    for s in l.switches {
+        let first: Option<f64> = match s.first_request {
+            .Some(e) => e.point
+            .None => .None
+        }
+        let sign = if (first ?? 0.0) > 0.0 { "+" } else { "" }
+        out.push("<tr><th scope='row'>${esc(s.name)}</th>${effect_cell(points(s.pass), effect(s.pass, 0.0, true, true))}${effect_cell(ratio(s.input), effect(s.input, 1.0, false, true))}")
+        if s.cost is .Some(_) { out.push(effect_cell(ratio(s.cost), effect(s.cost, 1.0, false, true))) } else { out.push("<td>–</td>") }
+        out.push("<td class='n'>$sign${num(first, 0)} tokens</td></tr>")
+    }
+    out.push("</tbody></table></div>")
+    out.push(facts(rec))
+    out
+}
+
+fn live_trial(l: Live) -> str {
+    let r = l.runs[0].clone()
+    let t = l.trials[0].clone()
+    let out = "<p class='lede'><a href='${run_href(r.name)}'>${esc(r.name)}</a> · ${esc(t.sample)} · ${live_state(t.state)} · ${seconds(t.sec)}"
+    if t.input is .Some(_) { out.push(" · ${tokens(t.input)} in · ${tokens(t.output)} out") }
+    if t.context is .Some(_) { out.push(" · context ${tokens(t.context)}") }
+    if t.cost is .Some(_) { out.push(" · ${money(t.cost)}") }
+    out.push("</p>")
+    if !l.note.is_empty() { out.push("<p class='warn'>${esc(l.note)}</p>") }
+    if l.events.is_empty() {
+        out.push("<p class='muted'>No agent output yet. The container starts and installs OpenCode first.</p>")
+        return out
+    }
+    out.push("<p class='muted'>Newest step first.</p><ol class='log'>")
+    for e in l.events {
+        out.push("<li class='k-${esc(e.kind)}'><small>${esc(e.at)} ${esc(if e.kind == "tool" { e.name } else { e.kind })}")
+        if !e.state.is_empty() && e.state != "completed" { out.push(" · ${esc(e.state)}") }
+        out.push("</small><pre tabindex='0'>${esc(e.text)}</pre>")
+        if !e.result.is_empty() {
+            out.push("<details id='${esc(e.key)}'><summary>Output</summary><pre tabindex='0'>${esc(e.result)}</pre></details>")
+        }
+        out.push("</li>")
+    }
+    out.push("</ol>")
+    out
+}

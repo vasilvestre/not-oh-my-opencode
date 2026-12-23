@@ -38,6 +38,7 @@ public/                         Terminal-Bench 2.1 public suites
 | `public/selftest.mjs` | Checks the public tooling on synthetic trials |
 | `public/results/history.jsonl` | One line per recorded report |
 | `public/board.mjs`, `public/board/` | Benchmark pages and leaderboard tables, in Blood, compiled to `board.wasm` |
+| `public/live.mjs` | Local pages that follow runs in progress; read only, never published |
 
 ## CONVENTIONS
 
