@@ -1,0 +1,177 @@
+/// Hand-written SVG. Positions along x are percentages and heights are pixels, so a chart fills
+/// any width while its text and markers keep their size.
+namespace board
+
+/// What an interval lets the board say. The label always carries it; color only repeats it.
+@derive(Copy, Eq)
+pub enum Effect { Better, Worse, Flat, Thin, Missing }
+
+/// `null_at` is the value of no difference: 0 for a change, 1 for a ratio.
+pub fn effect(e: Option<Est>, null_at: f64, up_is_good: bool, enough: bool) -> Effect {
+    let .Some(est) = e else { return .Missing }
+    let .Some(low) = est.low else { return .Missing }
+    let .Some(high) = est.high else { return .Missing }
+    if !enough { return .Thin }
+    if low <= null_at && high >= null_at { return .Flat }
+    if (low > null_at) == up_is_good { .Better } else { .Worse }
+}
+
+pub fn Effect.css(e: Effect) -> str {
+    match e {
+        .Better => "better"
+        .Worse => "worse"
+        .Flat => "flat"
+        .Thin => "thin"
+        .Missing => "flat"
+    }
+}
+
+pub fn Effect.badge(e: Effect) -> str {
+    let label = match e {
+        .Better => "▲ better"
+        .Worse => "▼ worse"
+        .Flat => "≈ inconclusive"
+        .Thin => "insufficient data"
+        .Missing => return ""
+    }
+    "<span class='badge ${e.css()}'>$label</span>"
+}
+
+@derive(Copy)
+pub struct Domain { from: f64, to: f64 }
+
+pub fn Domain.x(d: Domain, v: f64) -> str {
+    let share = (v - d.from) / (d.to - d.from) * 100.0
+    "${fixed(std.f64.min(std.f64.max(share, 0.0), 100.0), 2)}%"
+}
+
+/// A domain that holds every interval and the reference values, with some air.
+pub fn Domain.around(ests: Vec<Option<Est>>, refs: Vec<f64>) -> Domain {
+    let from = refs[0]
+    let to = refs[0]
+    for r in refs {
+        from = std.f64.min(from, r)
+        to = std.f64.max(to, r)
+    }
+    for e in ests {
+        if e is .Some(est) {
+            from = std.f64.min(from, est.low ?? from)
+            to = std.f64.max(to, est.high ?? to)
+        }
+    }
+    let air = std.f64.max((to - from) * 0.08, 0.01)
+    Domain { from: from - air, to: to + air }
+}
+
+/// One interval on a line: whisker, end caps, point. `refs` draws the reference values.
+pub fn strip(e: Option<Est>, d: Domain, null_at: Option<f64>, margin: Option<f64>, css: str, title: str) -> str {
+    let s = "<svg class='strip $css' width='100%' height='22' role='img' aria-label='${esc(title)}'><title>${esc(title)}</title>"
+    s.push("<line class='rail' x1='0' x2='100%' y1='11' y2='11'/>")
+    if null_at is .Some(v) { s.push("<line class='zero' x1='${d.x(v)}' x2='${d.x(v)}' y1='0' y2='22'/>") }
+    if margin is .Some(v) { s.push("<line class='margin' x1='${d.x(v)}' x2='${d.x(v)}' y1='0' y2='22'/>") }
+    if e is .Some(est) {
+        if est.low is .Some(low) && est.high is .Some(high) {
+            s.push("<line class='ci' x1='${d.x(low)}' x2='${d.x(high)}' y1='11' y2='11'/>")
+            s.push("<line class='ci' x1='${d.x(low)}' x2='${d.x(low)}' y1='7' y2='15'/>")
+            s.push("<line class='ci' x1='${d.x(high)}' x2='${d.x(high)}' y1='7' y2='15'/>")
+        }
+        if est.point is .Some(p) { s.push("<circle class='dot' cx='${d.x(p)}' cy='11' r='4.5'/>") }
+    }
+    s.push("</svg>")
+    s
+}
+
+/// One value of an evolution chart. `at` is the index of its version on the x axis.
+pub struct Mark {
+    series: str
+    at: u64
+    value: Option<f64>
+    low: Option<f64>
+    high: Option<f64>
+    title: str
+}
+
+/// `harness` and `harness-awf` keep their color and shape on every chart; other arms follow.
+pub fn series_css(name: str, others: Vec<str>) -> str {
+    if name == "bare" { return "s-base" }
+    if name == "harness" { return "s-1" }
+    if name == "harness-awf" { return "s-2" }
+    if others.len() > 0 && others[0] == name { "s-3" } else { "s-4" }
+}
+
+pub fn shape(css: str) -> str {
+    match css {
+        "s-1" => "<circle r='5'/>"
+        "s-2" => "<rect x='-4.5' y='-4.5' width='9' height='9'/>"
+        "s-3" => "<path d='M0-6 5.5 4.5h-11z'/>"
+        "s-4" => "<path d='M-5-5 5 5M5-5-5 5' class='cross'/>"
+        _ => "<path d='M0-6 6 0 0 6-6 0z'/>"
+    }
+}
+
+const TOP: f64 = 14.0
+const BOTTOM: f64 = 176.0
+
+/// A round step that cuts `max` into at most five parts.
+fn step_for(max: f64) -> f64 {
+    let step = std.f64.pow(10.0, std.f64.floor(std.f64.log10(max / 5.0)))
+    for k in [1.0f64, 2.0, 5.0, 10.0] {
+        if max / (step * k) <= 5.0 { return step * k }
+    }
+    step * 10.0
+}
+
+/// Values over harness versions. Slot 0 of `ticks` is the baseline, which no line reaches.
+pub fn evolution(title: str, ticks: Vec<str>, marks: Vec<Mark>, fixed_max: Option<f64>, others: Vec<str>, show: Option<f64> -> str) -> str {
+    let max = fixed_max ?? 0.0
+    let any = false
+    for m in marks {
+        if m.value is .Some(v) {
+            any = true
+            max = std.f64.max(max, v)
+        }
+    }
+    if !any { return "<figure class='chart'><figcaption>${esc(title)}</figcaption><p class='muted'>–<br>Not recorded.</p></figure>" }
+    if max <= 0.0 { max = 1.0 }
+    let step = if fixed_max is .Some(_) { 0.25 } else { step_for(max) }
+    if fixed_max is .None { max = std.f64.ceil(max / step) * step }
+    let s = "<figure class='chart'><figcaption>${esc(title)}</figcaption><svg width='100%' height='204' role='img' aria-label='${esc(title)}, by harness version. Values in the table below.'>"
+    let line = 0.0
+    while line <= max * 1.001 {
+        let y = fixed(BOTTOM - line / max * (BOTTOM - TOP), 1)
+        s.push("<line class='grid' x1='0' x2='100%' y1='$y' y2='$y'/><text class='tick' x='0' y='$y' dy='-3'>${show(.Some(line))}</text>")
+        line += step
+    }
+    let slot = 84.0 / ticks.len().to_f64()
+    let every = (ticks.len() + 7) / 8
+    for i in 0..ticks.len() {
+        if i % every == 0 {
+            s.push("<text class='tick' text-anchor='middle' x='${x_at(i, slot)}' y='196'>${esc(ticks[i])}</text>")
+        }
+    }
+    let last: Map<str, Mark> = Map.new()
+    for m in marks {
+        if m.value is .Some(v) {
+            let css = series_css(m.series, others)
+            if m.series != "bare" && last.get_view(m.series) is .Some(prev) {
+                s.push("<line class='link $css' x1='${x_at(prev.at, slot)}' y1='${y_at(prev.value ?? 0.0, max)}' x2='${x_at(m.at, slot)}' y2='${y_at(v, max)}'/>")
+            }
+            last.insert(m.series.clone(), m.clone())
+        }
+    }
+    for m in marks {
+        if m.value is .Some(v) {
+            let css = series_css(m.series, others)
+            let x = x_at(m.at, slot)
+            if m.low is .Some(low) && m.high is .Some(high) {
+                s.push("<line class='ci $css' x1='$x' x2='$x' y1='${y_at(low, max)}' y2='${y_at(high, max)}'/>")
+            }
+            s.push("<svg class='mark $css' x='$x' y='${y_at(v, max)}' overflow='visible'><title>${esc(m.title)}</title><circle class='hit' r='14'/>${shape(css)}</svg>")
+        }
+    }
+    s.push("</svg></figure>")
+    s
+}
+
+fn x_at(i: u64, slot: f64) -> str { "${fixed(14.0 + (i.to_f64() + 0.5) * slot, 2)}%" }
+fn y_at(v: f64, max: f64) -> str { fixed(BOTTOM - v / max * (BOTTOM - TOP), 1) }

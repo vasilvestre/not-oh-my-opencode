@@ -81,6 +81,10 @@ The report opens with a **scoreboard**: one row per arm, ranked by score. The sc
 
 `leaderboard.mjs` builds the same table from every record in `results/history.jsonl`, one section per suite and subset, so models, OpenCode versions and harness commits rank side by side over time. `--latest` keeps the newest record per model, OpenCode version and arm.
 
+`node site/build.mjs` turns the same history into pages under `site/dist/bench/`: the leaderboard with its verdicts, one page per record, the evolution by harness version, and the method. They publish with the GitHub Pages site once `results/history.jsonl` is committed. A record made before `perTask` existed renders without its task grid.
+
+The pages and the `leaderboard.mjs` tables are written in [Blood](https://github.com/anomalyco/blood) and compiled to `board/board.wasm`, which runs in Node and in the browser. The module is committed, so nobody needs the compiler to build the site. After a change to `board/*.blood`, run `board/build.sh` with Blood 0.0.20 and clang on the `PATH`, then commit `board.wasm` and `board.sum`: `board.test.mjs` fails when they do not match the sources.
+
 - **Pass rate** counts scored trials: passes, failures, agent timeouts and agent errors. A timed-out trial still passes when the verifier accepts its state.
 - **Provider** failures (rate limits, overload, network) and **infrastructure** failures (image pull, container start) are dropped from every rate whatever their reward, and counted per arm. Harbor wraps some of them in `NonZeroAgentExitCodeError`: a proxy answering 502, a provider that never sends response headers (`provider.transport`), a Node install that fails before the agent starts. The report reads the exception message and OpenCode's own error events, never tool output, and counts those as provider or infrastructure failures too. An arm that sends more requests may hit more rate limits: watch that column.
 - **Pass rate change** pairs each arm with `bare` task by task, so every task weighs the same. The 95% interval resamples tasks, then trials inside each task. An interval that crosses 0 is not a measured difference.
@@ -155,6 +159,9 @@ With 15 frozen tasks and 5 samples per arm, each arm has 75 trials. A pass-rate 
 | `report.mjs` | Scoreboard, verdict, cost drivers, skills loaded, plugin activity; `--record` appends to the history |
 | `effects.mjs` | Each harness switch's effect from a factorial run |
 | `leaderboard.mjs` | Ranks every recorded run and arm from the history |
+| `board.mjs` | Reads the history, attaches the verdicts, calls `board.wasm`; used by `leaderboard.mjs` and `site/build.mjs` |
+| `board/` | Blood sources, `board.wasm`, and the pages' script and style |
+| `board.test.mjs` | Checks the tables and pages on synthetic records |
 | `lib.mjs` | Trial parsing and statistics |
 | `selftest.mjs` | Checks the tooling on synthetic trials |
 | `results/history.jsonl` | One line per recorded report |

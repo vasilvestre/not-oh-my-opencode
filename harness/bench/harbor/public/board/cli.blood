@@ -1,0 +1,20 @@
+/// `leaderboard.mjs`, in Markdown.
+namespace board
+
+pub fn markdown(rows: Vec<Row>) -> str {
+    let out = "# Leaderboard\n\n"
+    for group in distinct(rows, { r => r.group.clone() }) {
+        let list = rows.filter { r => r.group == group }
+        list.sort_by { a, b => by_score(a, b) }
+        out.push("## $group\n\n")
+        out.push("| Rank | Model | Arm | Score (95% CI) | vs baseline (95% CI) | Tokens per solve vs baseline | Cost per solve vs baseline | Tasks × trials | Peak context median / max | Input per trial | Output per trial | Tokens per pass | Cost per pass | OpenCode | Commit | Date |\n")
+        out.push("| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |\n")
+        for i in 0..list.len() {
+            let r = list[i].clone()
+            out.push("| ${i + 1} | `${r.model}` | ${r.arm} | **${pct(r.score)}** (${pct(r.low)}–${pct(r.high)}) | ${points(r.delta)} | ${ratio(r.tokens_ratio)} | ${ratio(r.cost_ratio)} | ${count(r.tasks)} × ${per_task(r.scored, r.tasks)} | ${tokens(r.peak_median)} / ${tokens(r.peak_max)} | ${tokens(r.input_mean)} | ${tokens(r.output_mean)} | ${tokens(r.tokens_per_pass)} | ${money(r.cost_per_pass)} | ${r.opencode} | ${r.commit} | ${date(r.at)} |\n")
+        }
+        out.push("\n")
+    }
+    out.push("Score: share of scored trials the hidden tests accept on that subset. Ties rank the cheaper row first. A delta whose interval crosses 0 is not a measured difference.")
+    out
+}

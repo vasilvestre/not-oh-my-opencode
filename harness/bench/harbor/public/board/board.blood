@@ -1,0 +1,60 @@
+/// The one entry of the module: a JSON request in, a JSON reply out.
+namespace board
+
+/// What the table shows: "" keeps every value.
+@derive(std.Json)
+pub struct Query {
+    model: str = ""
+    version: str = ""
+    arm: str = ""
+    latest: bool = false
+    sort: str = "score"
+    desc: bool = true
+    /// The browser asks for sort buttons; the static page has none, since nothing would answer.
+    live: bool = false
+}
+
+@derive(std.Json)
+pub struct Request {
+    op: str
+    records: Vec<Rec> = []
+    rows: Vec<Row> = []
+    query: Query = Query {}
+    suite: Option<str> = .None
+    subset: Option<str> = .None
+}
+
+@derive(std.Json)
+pub struct Reply {
+    error: Option<str> = .None
+    text: str = ""
+    files: Map<str, str> = Map.new()
+}
+
+pub fn answer(req: Request) -> Reply {
+    if req.op == "site" { return Reply { files: site(dedupe(req.records)) } }
+    if req.op == "table" { return Reply { text: tables(req.rows, req.query) } }
+    if req.op == "cli" {
+        let recs = dedupe(req.records).filter { r =>
+            (req.suite is .None || r.suite == req.suite) && (req.subset is .None || r.subset == req.subset)
+        }
+        let rows = rows_of(recs)
+        if req.query.latest { rows = latest(rows) }
+        return Reply { text: markdown(rows) }
+    }
+    Reply { error: .Some("unknown op ${req.op}") }
+}
+
+/// Writes the reply when it fits in `out` and always returns its length, so the host can call
+/// again with a larger buffer.
+@export("board_call")
+pub fn call(data: [u8], mut out: [u8]) -> u32 {
+    let reply = try { answer(std.json.decode_bytes<Request>(data)?) } catch {
+        std.json.Bad { .. } => Reply { error: .Some("a record does not have the expected shape") }
+    }
+    let b = std.bytes.of_str(std.json.encode(reply))
+    if b.len() <= out.len() {
+        for i in 0..b.len() { out[i] = b[i] }
+    }
+    b.len().to_u32()
+}

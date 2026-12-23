@@ -151,6 +151,23 @@ node measure.mjs --days 7 --lint ../opencode-lint/out/report.json
 
 The [plugins README](plugins/README.md#measure-the-plugins) explains the output.
 
+### Measure whether the harness helps
+
+A benchmark runs plain OpenCode against the harness on a frozen subset of
+Terminal-Bench 2.1. The results are published at
+<https://vasilvestre.github.io/not-oh-my-opencode/bench/>: score, tokens, cost and
+time per solved task, one page per run, and the change from one harness version
+to the next. The page says "inconclusive" when the data shows no difference.
+
+The scores cover a subset, so do not compare them with the official
+Terminal-Bench leaderboard. Until a run is recorded, the pages show the
+commands that record one.
+
+The pages are written in [Blood](https://github.com/anomalyco/blood) and compiled
+to WebAssembly. The compiled module is committed, so you need no compiler to
+build the site. The [benchmark README](harness/bench/harbor/public/README.md)
+explains how to run a suite, record it and rebuild the module.
+
 ## Install from this repository
 
 Clone the repository when you also want the agents, commands and instruction

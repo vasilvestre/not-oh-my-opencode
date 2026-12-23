@@ -43,6 +43,7 @@ A showcase of OpenCode v2 bricks: 12 agents, 6 commands, 4 instruction files, 10
 | Run or extend the benchmark | `harness/bench/README.md` | Tasks in `tasks/`, fixtures in `fixtures/` |
 | Compare a request with and without AWF | `harness/bench/harbor/pr-bench/README.md` | Local GitHub, squash and rebase scenarios |
 | Build or run the Harbor suites | `harness/bench/harbor/README.md` | Docker image, generated `*-noawf` suites, public tooling |
+| Change the benchmark pages | `harness/bench/harbor/public/board/` | Blood sources; rebuild `board.wasm` with `build.sh` |
 | Change the published page | `site/build.mjs` | Generates it from this repository, no content of its own |
 | Change a plugin | Its own repository | The submodule stays a submodule |
 | See the commit style | `git log -n 5` | Conventional Commits, see Conventions below |
@@ -81,10 +82,11 @@ node harness/bench/selftest.mjs
 node harness/bench/harbor/sync-control.mjs --check
 node harness/bench/harbor/public/make-jobs.mjs --check
 node harness/bench/harbor/public/selftest.mjs
+node --test harness/bench/harbor/public/board.test.mjs
 python3 harness/bench/harbor/pr-bench/scenario.py selftest
 node harness/bench/harbor/pr-bench/bench.mjs sync --check
 node measure.mjs --days 7       # effect table from ~/.local/share/opencode/plugin-metrics.jsonl
-node site/build.mjs             # regenerate site/dist/index.html from the repository
+node site/build.mjs             # regenerate site/dist/ from the repository, benchmark pages included
 node install.mjs --interactive  # pick plugins, agents and commands; needs a TTY
 node install.mjs --dry-run      # show what would be linked, change nothing
 node install.mjs --files        # copy agents and commands into ~/.config/opencode
