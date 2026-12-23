@@ -4,10 +4,12 @@
 #   - /usr/local/sbin is on root's PATH and empty, so mounting the bundle there
 #     adds tools and hides nothing;
 #   - the image mounts of the bench image work on this Docker;
-#   - awf, rtk, rg and gh run against the task image's libc;
+#   - awf, rtk, rg, gh, uv and uvx run against the task image's libc;
 #   - the harness plugin directory and the bench pack are readable;
-#   - Node, OpenCode and uv from the tools image run, and hide nothing;
-#   - an AWF agent step reaches a broker through the opencode shim, on that Node.
+#   - an AWF agent step reaches a broker through the opencode shim, on the Node
+#     that Harbor installs from the image's own packages.
+# The last check installs nodejs in a container whose image has none, so it
+# needs the network.
 # Usage: harness/bench/harbor/public/check-images.sh [suite] [task...]
 set -euo pipefail
 
@@ -28,9 +30,8 @@ else
   mapfile -t tasks < <(node -e "const s=require('$HERE/suites.json').suites['$SUITE']; for (const t of s.pool) console.log(t)")
 fi
 
-OPENCODE="$(node -p "require('$HERE/suites.json').opencodeVersion")"
-TOOLS="opencode-bench-tools:$OPENCODE"
-docker image inspect "$TOOLS" >/dev/null 2>&1 || docker build -f "$HERE/../Dockerfile.tools" --build-arg OPENCODE_VERSION="$OPENCODE" -t "$TOOLS" "$HERE/../bench-pack"
+UV_IMAGE=ghcr.io/astral-sh/uv:0.9.5
+docker image inspect "$UV_IMAGE" >/dev/null 2>&1 || docker pull -q "$UV_IMAGE" >/dev/null
 
 mount() { printf -- '--mount type=image,source=%s,image-subpath=%s,target=%s,readonly' "${3:-$BUNDLE}" "$1" "$2"; }
 
@@ -52,13 +53,20 @@ start_container() {
 
 CHECK='set -eu
 case ":$PATH:" in *:/usr/local/sbin:*) ;; *) echo "PATH lacks /usr/local/sbin: $PATH"; exit 2;; esac
-for bin in awf rtk rg gh; do "/usr/local/sbin/$bin" --version >/dev/null 2>&1 || { echo "$bin does not run"; exit 3; }; done
+for bin in /usr/local/sbin/awf /usr/local/sbin/rtk /usr/local/sbin/rg /usr/local/sbin/gh uv uvx; do "$bin" --version >/dev/null 2>&1 || { echo "$bin does not run"; exit 3; }; done
 test -f /opt/opencode-harness/index.js || { echo "harness plugin missing"; exit 4; }
 test -f /opt/awf/workflow-packs/bench/workflows/bench-task.yaml || { echo "bench-task workflow missing"; exit 5; }
 awf validate --dir /opt/awf/workflow-packs/bench/workflows >/dev/null 2>&1 || { echo "bench workflow does not validate"; exit 6; }
-. "$HOME/.nvm/nvm.sh"
-for bin in node npm uv uvx "$HOME/.harbor/agents/opencode-v2/node_modules/.bin/opencode"; do "$bin" --version >/dev/null 2>&1 || { echo "$bin does not run"; exit 7; }; done
 echo ok'
+
+INSTALL_NODE='set -eu
+command -v node >/dev/null 2>&1 && exit 0
+if command -v apt-get >/dev/null 2>&1; then
+  { apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends nodejs; } >/tmp/node-install.log 2>&1
+elif command -v apk >/dev/null 2>&1; then
+  apk add --no-cache nodejs >/tmp/node-install.log 2>&1
+fi
+command -v node >/dev/null 2>&1 || { echo "node cannot be installed for the AWF shim check"; exit 7; }'
 
 failed=0
 for task in "${tasks[@]}"; do
@@ -75,7 +83,7 @@ for task in "${tasks[@]}"; do
     docker rm -f "$cid" >/dev/null 2>&1 || true
     printf '%-32s FAIL: %s\n' "$task" "$started"; failed=1; continue
   fi
-  hidden="$(docker exec "$cid" sh -c 'ls -A /usr/local/sbin /root/.nvm 2>/dev/null | grep -v ":$" | grep . | head -5; ls -d /usr/local/bin/uv /usr/local/bin/uvx 2>/dev/null' 2>/dev/null || true)"
+  hidden="$(docker exec "$cid" sh -c 'ls -A /usr/local/sbin 2>/dev/null | head -5; ls -d /usr/local/bin/uv /usr/local/bin/uvx 2>/dev/null' 2>/dev/null || true)"
   docker rm -f "$cid" >/dev/null 2>&1 || true
   if [ -n "$hidden" ]; then
     printf '%-32s the mounts would hide: %s\n' "$task" "$(echo "$hidden" | tr '\n' ' ')"; failed=1; continue
@@ -85,10 +93,8 @@ for task in "${tasks[@]}"; do
       $(mount opt/opencode-harness /opt/opencode-harness) \
       $(mount opt/awf /opt/awf) \
       $(mount opt/harness-bin /usr/local/sbin) \
-      $(mount opt/bench-tools/nvm /root/.nvm "$TOOLS") \
-      $(mount opt/bench-tools/opencode-v2 /root/.harbor/agents/opencode-v2 "$TOOLS") \
-      $(mount opt/bench-tools/uv/uv /usr/local/bin/uv "$TOOLS") \
-      $(mount opt/bench-tools/uv/uvx /usr/local/bin/uvx "$TOOLS") \
+      $(mount uv /usr/local/bin/uv "$UV_IMAGE") \
+      $(mount uvx /usr/local/bin/uvx "$UV_IMAGE") \
       "$image" 600 2>/dev/null)"; then
     printf '%-32s FAIL: could not create container with image mounts\n' "$task"; failed=1; continue
   fi
@@ -101,8 +107,11 @@ for task in "${tasks[@]}"; do
   else
     rc=$?
   fi
+  # Harbor runs `apt-get install nodejs` before it starts OpenCode, and the shim
+  # runs on that Node, which can be much older than the bench image's.
   if [ "$rc" -eq 0 ]; then
-    if out="$(docker exec -i "$cid" sh -c '. "$HOME/.nvm/nvm.sh"; node --input-type=module -' < "$HERE/check-shim.mjs" 2>&1)"; then
+    if out="$(docker exec "$cid" sh -c "$INSTALL_NODE" 2>&1 \
+        && docker exec -i "$cid" node --input-type=module - < "$HERE/check-shim.mjs" 2>&1)"; then
       rc=0
     else
       rc=$?

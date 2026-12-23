@@ -244,13 +244,12 @@ for (const name of requiredEnv) {
   }
 }
 
-// The job files mount Node, OpenCode and uv from this image; build it once.
-const toolsImage = `opencode-bench-tools:${spec.opencodeVersion}`
+// The job files mount uv from this image, and Docker does not pull a mount.
+const uvImage = 'ghcr.io/astral-sh/uv:0.9.5'
 try {
-  execFileSync('docker', ['image', 'inspect', toolsImage], { stdio: 'ignore' })
+  execFileSync('docker', ['image', 'inspect', uvImage], { stdio: 'ignore' })
 } catch {
-  console.log(`building ${toolsImage}`)
-  execFileSync('docker', ['build', '-f', path.join(HERE, '..', 'Dockerfile.tools'), '--build-arg', `OPENCODE_VERSION=${spec.opencodeVersion}`, '-t', toolsImage, path.join(HERE, '..', 'bench-pack')], { stdio: 'inherit' })
+  execFileSync('docker', ['pull', uvImage], { stdio: 'inherit' })
 }
 
 try {

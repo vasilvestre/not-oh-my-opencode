@@ -44,16 +44,11 @@ function bundleMounts(image) {
   ]
 }
 
-// Node, OpenCode and uv, the same in every arm (see Dockerfile.tools). Harbor
-// finds the pinned OpenCode in place and downloads nothing. The task tests
-// still try to install uv; when that fails, they find this one on PATH.
-const TOOLS_IMAGE = `opencode-bench-tools:${spec.opencodeVersion}`
-const TOOLS_MOUNTS = [
-  mount(TOOLS_IMAGE, 'opt/bench-tools/nvm', '/root/.nvm'),
-  mount(TOOLS_IMAGE, 'opt/bench-tools/opencode-v2', '/root/.harbor/agents/opencode-v2'),
-  mount(TOOLS_IMAGE, 'opt/bench-tools/uv/uv', '/usr/local/bin/uv'),
-  mount(TOOLS_IMAGE, 'opt/bench-tools/uv/uvx', '/usr/local/bin/uvx'),
-]
+// uv, the same in every arm. The task tests download it; when that fails, they
+// find this one on PATH. Node and OpenCode stay with Harbor's own install: its
+// npm package also brings Python, gcc, make and git, which the agents use.
+const UV_IMAGE = 'ghcr.io/astral-sh/uv:0.9.5'
+const UV_MOUNTS = [mount(UV_IMAGE, 'uv', '/usr/local/bin/uv'), mount(UV_IMAGE, 'uvx', '/usr/local/bin/uvx')]
 
 const PERMISSIONS = ['read', 'glob', 'grep', 'list', 'edit', 'write', 'shell', 'mcp.use'].map((action) => ({
   action,
@@ -215,7 +210,7 @@ function jobFor(suiteName, suite, subset, arm, parts, tasks, env) {
     ],
     datasets: [{ name: suite.dataset.name, ref: suite.dataset.ref, task_names: taskNames }],
   }
-  const environment = { mounts: [...TOOLS_MOUNTS, ...(parts.mounts ?? [])] }
+  const environment = { mounts: [...UV_MOUNTS, ...(parts.mounts ?? [])] }
   if (spec.extraDockerCompose?.length) environment.extra_docker_compose = spec.extraDockerCompose
   config.environment = environment
   if (parts.extra.length) config.extra_instructions = parts.extra

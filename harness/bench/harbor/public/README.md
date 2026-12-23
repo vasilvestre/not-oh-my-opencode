@@ -45,9 +45,9 @@ Each public task brings its own image. The harness arms mount the harness from t
 | `/opt/opencode-dots` | `/opt/opencode-dots` |
 | `/opt/harness-bin` (`awf`, `rtk`, `rg`, `gh`) | `/usr/local/sbin` |
 
-`/usr/local/sbin` is on root's `PATH` and empty in the task images, so the tools arrive without changing the task's environment. `check-images.sh` verifies this for every task, that the tools run against each image's libc, and that an AWF agent step passes through the `opencode` shim on the mounted Node. Image mounts (`--mount type=image` with `image-subpath`) need a recent Docker Engine and Compose; `check-images.sh` fails early on a host without them.
+`/usr/local/sbin` is on root's `PATH` and empty in the task images, so the tools arrive without changing the task's environment. `check-images.sh` verifies this for every task, that the tools run against each image's libc, and that an AWF agent step passes through the `opencode` shim on the Node version Harbor installs there. Image mounts (`--mount type=image` with `image-subpath`) need a recent Docker Engine and Compose; `check-images.sh` fails early on a host without them.
 
-Every arm, `bare` included, also mounts Node 22, the pinned OpenCode and uv 0.9.5 from `opencode-bench-tools:<opencode version>`. `run.mjs` builds that image from `Dockerfile.tools` when it is missing. Harbor then installs nothing, and the tests find `uvx` even when its download fails. Two things differ from runs made before this: the agent sees `uv` and `uvx`, and Harbor no longer installs `curl` before the agent starts. Do not mix the two kinds of run in one comparison.
+Every arm, `bare` included, also mounts `uv` and `uvx` 0.9.5 from `ghcr.io/astral-sh/uv`, so the tests find `uvx` even when its download fails. The agent sees them too. Harbor still installs Node and OpenCode in each trial, about two minutes. Do not mount those to save the time: Harbor would then skip its `apt-get install npm`, which also brings Python, gcc, make and git to images that lack them, and the tasks get harder.
 
 `litellm-hosts.yaml` gives each container two DNS servers, so one lost reply does not fail a download. The tests still download Python and their packages.
 

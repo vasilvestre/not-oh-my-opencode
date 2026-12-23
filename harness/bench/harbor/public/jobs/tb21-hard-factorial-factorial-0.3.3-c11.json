@@ -200,38 +200,20 @@
     "mounts": [
       {
         "type": "image",
-        "source": "opencode-bench-tools:2.6.3",
-        "target": "/root/.nvm",
-        "read_only": true,
-        "image": {
-          "subpath": "opt/bench-tools/nvm"
-        }
-      },
-      {
-        "type": "image",
-        "source": "opencode-bench-tools:2.6.3",
-        "target": "/root/.harbor/agents/opencode-v2",
-        "read_only": true,
-        "image": {
-          "subpath": "opt/bench-tools/opencode-v2"
-        }
-      },
-      {
-        "type": "image",
-        "source": "opencode-bench-tools:2.6.3",
+        "source": "ghcr.io/astral-sh/uv:0.9.5",
         "target": "/usr/local/bin/uv",
         "read_only": true,
         "image": {
-          "subpath": "opt/bench-tools/uv/uv"
+          "subpath": "uv"
         }
       },
       {
         "type": "image",
-        "source": "opencode-bench-tools:2.6.3",
+        "source": "ghcr.io/astral-sh/uv:0.9.5",
         "target": "/usr/local/bin/uvx",
         "read_only": true,
         "image": {
-          "subpath": "opt/bench-tools/uv/uvx"
+          "subpath": "uvx"
         }
       },
       {
