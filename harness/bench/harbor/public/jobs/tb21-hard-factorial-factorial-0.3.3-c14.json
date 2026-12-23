@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "job_name": "tb21-hard-main-harness-0.3.1",
+  "job_name": "tb21-hard-factorial-factorial-0.3.3-c14",
   "jobs_dir": "harness/bench/harbor/jobs/public",
   "n_samples": 1,
   "n_concurrent_trials": 12,
@@ -12,9 +12,6 @@
     {
       "name": "opencode-v2",
       "model_name": "litellm/deepseek-flash",
-      "skills": [
-        "./harness/bench/harbor/.skills/0.3.1"
-      ],
       "kwargs": {
         "version": "2.6.3",
         "disable_web_search": true,
@@ -74,8 +71,19 @@
               "options": {
                 "log": "/logs/agent/harness-metrics.jsonl",
                 "disabled": [
-                  "awf"
-                ]
+                  "awf",
+                  "agents"
+                ],
+                "instructions": [
+                  "workspace-hygiene",
+                  "measuring"
+                ],
+                "skills": false,
+                "plugins": {
+                  "shell-guard": {
+                    "hint": false
+                  }
+                }
               }
             }
           ],
@@ -166,7 +174,8 @@
       },
       "env": {
         "LITELLM_API_KEY": "${LITELLM_API_KEY}",
-        "BENCH_ARM": "harness-0.3.1"
+        "BENCH_ARM": "factorial-0.3.3-c14",
+        "BENCH_FACTORS": "{\"plain\":true,\"hygiene\":true,\"routing\":false,\"measuring\":true,\"hint\":false,\"skills\":false,\"agents\":false}"
       }
     }
   ],
@@ -175,28 +184,16 @@
       "name": "terminal-bench/terminal-bench-2-1",
       "ref": "sha256:7d7bdc1cbedad549fc1140404bd4dc45e5fd0ea7c4186773687d177ad3a0699a",
       "task_names": [
-        "terminal-bench/adaptive-rejection-sampler",
-        "terminal-bench/bn-fit-modify",
         "terminal-bench/break-filter-js-from-html",
-        "terminal-bench/circuit-fibsqrt",
-        "terminal-bench/configure-git-webserver",
-        "terminal-bench/crack-7z-hash",
-        "terminal-bench/dna-assembly",
-        "terminal-bench/feal-differential-cryptanalysis",
-        "terminal-bench/feal-linear-cryptanalysis",
-        "terminal-bench/fix-ocaml-gc",
-        "terminal-bench/gcode-to-text",
-        "terminal-bench/largest-eigenval",
-        "terminal-bench/llm-inference-batching-scheduler",
-        "terminal-bench/model-extraction-relu-logits",
-        "terminal-bench/password-recovery",
-        "terminal-bench/path-tracing",
-        "terminal-bench/path-tracing-reverse",
-        "terminal-bench/regex-chess",
         "terminal-bench/sparql-university",
-        "terminal-bench/video-processing",
-        "terminal-bench/winning-avg-corewars",
-        "terminal-bench/write-compressor"
+        "terminal-bench/bn-fit-modify",
+        "terminal-bench/feal-differential-cryptanalysis",
+        "terminal-bench/password-recovery",
+        "terminal-bench/write-compressor",
+        "terminal-bench/feal-linear-cryptanalysis",
+        "terminal-bench/circuit-fibsqrt",
+        "terminal-bench/adaptive-rejection-sampler",
+        "terminal-bench/model-extraction-relu-logits"
       ]
     }
   ],
@@ -204,7 +201,7 @@
     "mounts": [
       {
         "type": "image",
-        "source": "opencode-harness-bench:0.3.1",
+        "source": "opencode-harness-bench:0.3.3",
         "target": "/opt/opencode-harness",
         "read_only": true,
         "image": {
@@ -213,7 +210,7 @@
       },
       {
         "type": "image",
-        "source": "opencode-harness-bench:0.3.1",
+        "source": "opencode-harness-bench:0.3.3",
         "target": "/opt/awf",
         "read_only": true,
         "image": {
@@ -222,7 +219,7 @@
       },
       {
         "type": "image",
-        "source": "opencode-harness-bench:0.3.1",
+        "source": "opencode-harness-bench:0.3.3",
         "target": "/opt/opencode-dots",
         "read_only": true,
         "image": {
@@ -231,7 +228,7 @@
       },
       {
         "type": "image",
-        "source": "opencode-harness-bench:0.3.1",
+        "source": "opencode-harness-bench:0.3.3",
         "target": "/usr/local/sbin",
         "read_only": true,
         "image": {

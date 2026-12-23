@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "job_name": "tb21-hard-factorial-factorial-0.3.1-c12",
+  "job_name": "tb21-hard-factorial-factorial-0.3.3-c04",
   "jobs_dir": "harness/bench/harbor/jobs/public",
   "n_samples": 1,
   "n_concurrent_trials": 12,
@@ -71,7 +71,9 @@
               "options": {
                 "log": "/logs/agent/harness-metrics.jsonl",
                 "disabled": [
-                  "awf"
+                  "awf",
+                  "plain-style",
+                  "agents"
                 ],
                 "instructions": [
                   "tool-routing",
@@ -80,7 +82,7 @@
                 "skills": false,
                 "plugins": {
                   "shell-guard": {
-                    "hint": false
+                    "hint": true
                   }
                 }
               }
@@ -173,8 +175,8 @@
       },
       "env": {
         "LITELLM_API_KEY": "${LITELLM_API_KEY}",
-        "BENCH_ARM": "factorial-0.3.1-c12",
-        "BENCH_FACTORS": "{\"plain\":true,\"hygiene\":false,\"routing\":true,\"measuring\":true,\"hint\":false,\"skills\":false,\"agents\":true}"
+        "BENCH_ARM": "factorial-0.3.3-c04",
+        "BENCH_FACTORS": "{\"plain\":false,\"hygiene\":false,\"routing\":true,\"measuring\":true,\"hint\":true,\"skills\":false,\"agents\":false}"
       }
     }
   ],
@@ -200,7 +202,7 @@
     "mounts": [
       {
         "type": "image",
-        "source": "opencode-harness-bench:0.3.1",
+        "source": "opencode-harness-bench:0.3.3",
         "target": "/opt/opencode-harness",
         "read_only": true,
         "image": {
@@ -209,7 +211,7 @@
       },
       {
         "type": "image",
-        "source": "opencode-harness-bench:0.3.1",
+        "source": "opencode-harness-bench:0.3.3",
         "target": "/opt/awf",
         "read_only": true,
         "image": {
@@ -218,7 +220,7 @@
       },
       {
         "type": "image",
-        "source": "opencode-harness-bench:0.3.1",
+        "source": "opencode-harness-bench:0.3.3",
         "target": "/opt/opencode-dots",
         "read_only": true,
         "image": {
@@ -227,7 +229,7 @@
       },
       {
         "type": "image",
-        "source": "opencode-harness-bench:0.3.1",
+        "source": "opencode-harness-bench:0.3.3",
         "target": "/usr/local/sbin",
         "read_only": true,
         "image": {

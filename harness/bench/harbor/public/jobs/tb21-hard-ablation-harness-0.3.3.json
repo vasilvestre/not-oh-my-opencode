@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "job_name": "tb21-hard-ablation-harness-no-hint-0.3.1",
+  "job_name": "tb21-hard-ablation-harness-0.3.3",
   "jobs_dir": "harness/bench/harbor/jobs/public",
   "n_samples": 1,
   "n_concurrent_trials": 12,
@@ -13,7 +13,7 @@
       "name": "opencode-v2",
       "model_name": "litellm/deepseek-flash",
       "skills": [
-        "./harness/bench/harbor/.skills/0.3.1"
+        "./harness/bench/harbor/.skills/0.3.3"
       ],
       "kwargs": {
         "version": "2.6.3",
@@ -75,12 +75,7 @@
                 "log": "/logs/agent/harness-metrics.jsonl",
                 "disabled": [
                   "awf"
-                ],
-                "plugins": {
-                  "shell-guard": {
-                    "hint": false
-                  }
-                }
+                ]
               }
             }
           ],
@@ -171,7 +166,7 @@
       },
       "env": {
         "LITELLM_API_KEY": "${LITELLM_API_KEY}",
-        "BENCH_ARM": "harness-no-hint-0.3.1"
+        "BENCH_ARM": "harness-0.3.3"
       }
     }
   ],
@@ -197,7 +192,7 @@
     "mounts": [
       {
         "type": "image",
-        "source": "opencode-harness-bench:0.3.1",
+        "source": "opencode-harness-bench:0.3.3",
         "target": "/opt/opencode-harness",
         "read_only": true,
         "image": {
@@ -206,7 +201,7 @@
       },
       {
         "type": "image",
-        "source": "opencode-harness-bench:0.3.1",
+        "source": "opencode-harness-bench:0.3.3",
         "target": "/opt/awf",
         "read_only": true,
         "image": {
@@ -215,7 +210,7 @@
       },
       {
         "type": "image",
-        "source": "opencode-harness-bench:0.3.1",
+        "source": "opencode-harness-bench:0.3.3",
         "target": "/opt/opencode-dots",
         "read_only": true,
         "image": {
@@ -224,7 +219,7 @@
       },
       {
         "type": "image",
-        "source": "opencode-harness-bench:0.3.1",
+        "source": "opencode-harness-bench:0.3.3",
         "target": "/usr/local/sbin",
         "read_only": true,
         "image": {
