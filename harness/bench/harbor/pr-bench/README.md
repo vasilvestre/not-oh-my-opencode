@@ -15,8 +15,8 @@ The image, the model and the request are the same in every arm. In
 measures the skill descriptions and the workflow together. `bare` against
 `harness` measures what the harness adds without AWF.
 
-This is not what the public suites measure. There, an instruction forces the
-`bench-task` workflow, which only adds a review to an open task.
+This is the only bench that measures AWF on real requests. The public suites
+keep it off: none of their tasks has a matching workflow.
 
 ## Scenarios
 

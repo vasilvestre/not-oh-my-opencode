@@ -78,7 +78,8 @@ export function writeSite(out, records = readHistory()) {
 
 export function sourceSum() {
   const hash = createHash('sha256')
-  for (const name of fs.readdirSync(BOARD).filter((f) => f.endsWith('.blood') && !f.endsWith('_tests.blood')).sort()) {
+  // `.blood` itself is the compiler's cache directory.
+  for (const name of fs.readdirSync(BOARD).filter((f) => /.\.blood$/.test(f) && !f.endsWith('_tests.blood')).sort()) {
     hash.update(`${name}\0${fs.readFileSync(path.join(BOARD, name), 'utf8')}\0`)
   }
   return hash.digest('hex')

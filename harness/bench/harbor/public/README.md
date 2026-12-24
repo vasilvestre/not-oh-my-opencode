@@ -1,22 +1,23 @@
 # Public suites
 
-The local suites in `../suite/` use tasks written for this harness, and plain OpenCode passes all of them. They can show what the harness costs, never what it is worth. The public suites run a fixed subset of a public benchmark, Terminal-Bench 2.1, on three arms, so anyone can rerun the numbers.
+The local suites in `../suite/` use tasks written for this harness, and plain OpenCode passes all of them. They can show what the harness costs, never what it is worth. The public suites run a fixed subset of a public benchmark, Terminal-Bench 2.1, on plain OpenCode and on the harness, so anyone can rerun the numbers.
 
 | Arm | What runs |
 | --- | --- |
 | `bare` | OpenCode alone: no plugin, no skill, no mount |
 | `harness-<version>` | Every harness plugin and skill of that version, AWF disabled |
-| `harness-awf-<version>` | The full harness, and the task routed through the `bench-task` workflow |
 | `harness-no-plain-style-<version>` | The `harness` arm without plain-style, its largest fixed prompt cost |
 | `harness-no-hint-<version>` | The `harness` arm without shell-guard's system prompt hint |
 
-`harness` against `bare` measures the plugins and skills. `harness-awf` against `harness` measures AWF alone. `harness-no-plain-style` against `harness` (`report.mjs --baseline harness`) prices plain-style, and `harness-no-hint` against `harness` shows whether shell-guard's hint prevents refused shell reads. `run.mjs --arms` picks the arms of a run. All arms use the same model, the same pinned OpenCode version (Harbor installs it into the task container) and the same permissions. OpenCode's `websearch` and `webfetch` tools are denied in every arm: in a headless run their approval request cannot be answered and ends the run in an error, and a search could find published solutions. Shell access to the network stays as the task allows.
+`harness` against `bare` measures the plugins and skills. `harness-no-plain-style` against `harness` (`report.mjs --baseline harness`) prices plain-style, and `harness-no-hint` against `harness` shows whether shell-guard's hint prevents refused shell reads. `run.mjs --arms` picks the arms of a run. All arms use the same model, the same pinned OpenCode version (Harbor installs it into the task container) and the same permissions. OpenCode's `websearch` and `webfetch` tools are denied in every arm: in a headless run their approval request cannot be answered and ends the run in an error, and a search could find published solutions. Shell access to the network stays as the task allows.
+
+AWF stays off in every arm. It is a workflow runner, and no workflow of its packs fits these tasks. The [pull request bench](../pr-bench/README.md) measures it on work it has a workflow for. Records made before this change can still show a `harness-awf` arm, which forced each task through the `bench-task` workflow.
 
 ## Harness versions
 
-Every arm but `bare` runs one version of the harness, and its name ends with that version: `harness-0.2.6`, `harness-awf-0.2.6`. The version is the one in `harness/package.json` (`@vasilvestre/opencode-harness`). `suites.json` lists the versions to compare under `harnessVersions`, oldest first:
+Every arm but `bare` runs one version of the harness, and its name ends with that version: `harness-0.2.6`, `harness-no-hint-0.2.6`. The version is the one in `harness/package.json` (`@vasilvestre/opencode-harness`). `suites.json` lists the versions to compare under `harnessVersions`, oldest first:
 
-- `main` runs `bare`, then `harness` and `harness-awf` for every listed version, so an older and a newer harness compare inside one run, task by task. `report.mjs --baseline harness-0.2.5` puts the newer version against the older.
+- `main` runs `bare`, then `harness` for every listed version, so an older and a newer harness compare inside one run, task by task. `report.mjs --baseline harness-0.2.5` puts the newer version against the older.
 - `smoke` and `ablation` run the newest version.
 
 Each version is a bench image, `opencode-harness-bench:<version>`, plus a copy of its skills in `../.skills/<version>/` (Harbor injects skills from a host path, so the copy keeps each version on its own skills). `build.sh` labels the image with the harness version, the commit and a hash of everything it contains, tags it with the version and copies its skills. It refuses to reuse a version tag for a different content: bump the version in `harness/package.json` before benchmarking a change, or set `ALLOW_RETAG=1` to replace it on purpose.
@@ -45,7 +46,7 @@ Each public task brings its own image. The harness arms mount the harness from t
 | `/opt/opencode-dots` | `/opt/opencode-dots` |
 | `/opt/harness-bin` (`awf`, `rtk`, `rg`, `gh`) | `/usr/local/sbin` |
 
-`/usr/local/sbin` is on root's `PATH` and empty in the task images, so the tools arrive without changing the task's environment. `check-images.sh` verifies this for every task, that the tools run against each image's libc, and that an AWF agent step passes through the `opencode` shim on the Node version Harbor installs there. Image mounts (`--mount type=image` with `image-subpath`) need a recent Docker Engine and Compose; `check-images.sh` fails early on a host without them.
+`/usr/local/sbin` is on root's `PATH` and empty in the task images, so the tools arrive without changing the task's environment. `check-images.sh` verifies this for every task, and that the tools run against each image's libc. Image mounts (`--mount type=image` with `image-subpath`) need a recent Docker Engine and Compose; `check-images.sh` fails early on a host without them.
 
 Every arm, `bare` included, also mounts `uv` and `uvx` 0.9.5 from `ghcr.io/astral-sh/uv`, so the tests find `uvx` even when its download fails. The agent sees them too. Harbor still installs Node and OpenCode in each trial, about two minutes. Do not mount those to save the time: Harbor would then skip its `apt-get install npm`, which also brings Python, gcc, make and git to images that lack them, and the tasks get harder.
 
@@ -55,10 +56,10 @@ Every arm, `bare` included, also mounts `uv` and `uvx` 0.9.5 from `ghcr.io/astra
 
 1. **Build** the images: `./harness/bench/harbor/build.sh`.
 2. **Check** every task image, no model call: `./harness/bench/harbor/public/check-images.sh tb21`. Drop a failing task from the pool before going on.
-3. **Smoke** one task on every arm, to see the harness load and the workflow run: `node harness/bench/harbor/public/run.mjs tb21 smoke`. Read `agent/harness-metrics.jsonl` and `agent/awf-state/` in the trials.
+3. **Smoke** one task on every arm, to see the harness load: `node harness/bench/harbor/public/run.mjs tb21 smoke`. Read `agent/harness-metrics.jsonl` in the trials.
 4. **Calibrate** on plain OpenCode, 3 samples per pool task: `node harness/bench/harbor/public/run.mjs tb21 calibrate`.
 5. **Freeze** the subset: `node harness/bench/harbor/public/calibrate.mjs tb21-hard harness/bench/harbor/jobs/public/<run-id> --write`. The default `cost` mode keeps every task except those whose median input exceeds `--max-input` (4M tokens), and prints the main run's token budget. `--mode headroom` keeps only the tasks plain OpenCode passes sometimes, the only ones that can show a pass-rate gain; it needs at least 8 of them. Commit `suites.json` and `jobs/`. After that, leave the frozen list alone: a new list cannot be compared with earlier records.
-6. **Measure** the frozen subset on `bare`, `harness` and `harness-awf`, `samples` per task and arm (3 on `tb21-hard`): `node harness/bench/harbor/public/run.mjs tb21-hard main`.
+6. **Measure** the frozen subset on `bare` and `harness`, `samples` per task and arm (3 on `tb21-hard`): `node harness/bench/harbor/public/run.mjs tb21-hard main`.
    To follow a run, start `node harness/bench/harbor/public/live.mjs` and open <http://127.0.0.1:8790/>. It lists every run on this machine, shows the outcome of each trial so far and what each agent is doing, and refreshes every 5 seconds. It only reads, it listens on 127.0.0.1, and it is never published. Each run shows the peak context, agent time and tokens of every trial and task. Add `--price <model>:in=<usd>,cache=<usd>,out=<usd>`, once per model, to see the cost. A run in progress gets no verdict: half a run says nothing about an arm. When it ends, its analysis page shows what `report.mjs` computes, and `effects.mjs` for a factorial run.
 6b. **Ablate** on the short frozen tasks listed under `ablation` in `suites.json`: `harness`, `harness-no-hint` and `harness-no-plain-style`, `ablationSamples` each: `node harness/bench/harbor/public/run.mjs tb21-hard ablation`, then `report.mjs … --baseline harness`. A fixed prompt difference shows with few trials on short tasks, so the ablation stays cheap.
 7. **Report**: `node harness/bench/harbor/public/report.mjs harness/bench/harbor/jobs/public/<run-id> --price in=<usd>,cache=<usd>,out=<usd> --record`. Commit `results/history.jsonl`, then `node harness/bench/harbor/public/leaderboard.mjs` shows every recorded run.
@@ -93,13 +94,13 @@ The pages and the `leaderboard.mjs` tables are written in [Blood](https://github
 - **Pass rate** counts scored trials: passes, failures, agent timeouts and agent errors. A timed-out trial still passes when the verifier accepts its state.
 - **Provider** failures (rate limits, overload, network) and **infrastructure** failures (image pull, container start) are dropped from every rate whatever their reward, and counted per arm. Harbor wraps some of them in `NonZeroAgentExitCodeError`: a proxy answering 502, a provider that never sends response headers (`provider.transport`), a Node install that fails before the agent starts. The report reads the exception message and OpenCode's own error events, never tool output, and counts those as provider or infrastructure failures too. An agent timeout whose last event is a retry of a provider error counts as a provider failure as well, passed or not: the clock ran out on the provider. A trial that recovered from a retry and then timed out stays an agent timeout. A zero whose tests never ran, because the verifier could not download `uv`, counts as an infrastructure failure: only a new trial can give its result. An arm that sends more requests may hit more rate limits: watch that column.
 - **Pass rate change** pairs each arm with `bare` task by task, so every task weighs the same. The 95% interval resamples tasks, then trials inside each task. An interval that crosses 0 is not a measured difference.
-- **AWF** shows in how many trials the workflow started and in how many at least one agent step completed. A trial with a start and no completed step was solved by the parent agent and does not measure AWF.
-- **Input tokens** include cache reads, from every session in the trial's `opencode.db`: the parent and the AWF worker. **Input per pass** is the total input divided by the passes: what one solved task costs.
+- **AWF**, on older runs only, shows in how many trials the workflow started and in how many at least one agent step completed. A trial with a start and no completed step was solved by the parent agent and does not measure AWF.
+- **Input tokens** include cache reads, from every session in the trial's `opencode.db`: the parent and any subagent. **Input per pass** is the total input divided by the passes: what one solved task costs.
 - **Cost** needs `--price`. Cache reads are priced apart because they are most of the input.
 
 ## Another model
 
-`run.mjs … --model provider/model` runs any subset on another model than `suites.json`'s, for example a free one. The run keeps its own copy of each job under `<run-dir>/configs/`, with that model for the agent and for the AWF worker in the routing instruction, and `run.json` records it. A resumed run keeps its model and refuses another. Reports and the leaderboard show the model, so each model forms its own series. A weaker model also leaves more room for the harness to raise the pass rate. Recalibrate first: the frozen list was picked for the default model.
+`run.mjs … --model provider/model` runs any subset on another model than `suites.json`'s, for example a free one. The run keeps its own copy of each job under `<run-dir>/configs/`, with that model, and `run.json` records it. A resumed run keeps its model and refuses another. Reports and the leaderboard show the model, so each model forms its own series. A weaker model also leaves more room for the harness to raise the pass rate. Recalibrate first: the frozen list was picked for the default model.
 
 ## Sharing the machine between runs
 
@@ -112,7 +113,7 @@ node harness/bench/harbor/public/run.mjs tb21-hard main --model litellm/subq-sav
 
 ## Part of the tasks
 
-`run.mjs … --tasks ablation` runs a subset on the suite's 10 short tasks instead of the whole frozen list, and `--tasks a,b,c` on the tasks named. It costs a fraction of a full run and suits what converges with few tasks: cost and tokens per solve, agent time, AWF's overhead, a weak model. A pass-rate verdict needs the whole frozen list. `run.json` records the task set, a resumed run refuses another one, and reports file the run as its own series, for example `main (ablation)`, so the leaderboard never ranks it with full runs.
+`run.mjs … --tasks ablation` runs a subset on the suite's 10 short tasks instead of the whole frozen list, and `--tasks a,b,c` on the tasks named. It costs a fraction of a full run and suits what converges with few tasks: cost and tokens per solve, agent time, a weak model. A pass-rate verdict needs the whole frozen list. `run.json` records the task set, a resumed run refuses another one, and reports file the run as its own series, for example `main (ablation)`, so the leaderboard never ranks it with full runs.
 
 ## Finding the lightest harness that keeps the score
 
@@ -155,10 +156,9 @@ With 15 frozen tasks and 5 samples per arm, each arm has 75 trials. A pass-rate 
 | File | Purpose |
 | --- | --- |
 | `suites.json` | Model, OpenCode version, dataset pin, task pool, images, frozen subset, sample counts |
-| `make-jobs.mjs` | Writes `jobs/*.json` for smoke (every arm on the newest version), calibrate (`bare`), main (`bare`, then `harness` and `harness-awf` per version) and ablation; `--check` fails on drift |
+| `make-jobs.mjs` | Writes `jobs/*.json` for smoke (every arm on the newest version), calibrate (`bare`), main (`bare`, then `harness` per version) and ablation; `--check` fails on drift |
 | `jobs/` | Generated Harbor job files, one per suite, subset and arm |
-| `check-images.sh` | Checks the bundle mount and validates the bench workflows in every task image, no model call |
-| `check-shim.mjs` | Runs the AWF `opencode` shim against a fake broker, inside a task image |
+| `check-images.sh` | Checks the bundle mount and its tools in every task image, no model call |
 | `run.mjs` | Runs a subset with interleaved arms |
 | `calibrate.mjs` | Picks the frozen subset from a calibration run |
 | `report.mjs` | Scoreboard, verdict, cost drivers, skills loaded, plugin activity; `--record` appends to the history |

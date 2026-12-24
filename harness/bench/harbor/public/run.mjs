@@ -11,7 +11,7 @@
 // <run-dir>/configs/, and run.json records it; a resumed run keeps it.
 //
 // --tasks runs the subset on part of its tasks: `ablation` for the suite's
-// short list, or task names separated by commas. It suits cost, time, AWF and
+// short list, or task names separated by commas. It suits cost, time and
 // weak-model runs; a pass-rate verdict needs the whole frozen list. The task
 // set is recorded, and reports file such a run as its own series.
 //
@@ -163,8 +163,7 @@ const manifest = resumed ?? {
 }
 
 // The job file an arm runs: the generated one, or the run's own copy with
-// the run's model. The copy also rewrites the model named in the AWF routing
-// instruction, so the workflow's worker runs on the same model.
+// the run's model and tasks.
 if (resumed && modelOverride && modelOverride !== resumed.model) {
   console.error(`run.mjs: ${jobsDir} runs ${resumed.model}, not ${modelOverride}; start a new --run-id for another model`)
   process.exit(2)
@@ -181,9 +180,6 @@ function configFor(arm) {
   if (!ownCopy) return generated
   const job = JSON.parse(fs.readFileSync(path.join(ROOT, generated), 'utf8'))
   for (const agent of job.agents) agent.model_name = runModel
-  if (Array.isArray(job.extra_instructions)) {
-    job.extra_instructions = job.extra_instructions.map((text) => text.split(spec.model).join(runModel))
-  }
   if (runTasks) {
     for (const dataset of job.datasets) {
       dataset.task_names = dataset.task_names.filter((t) => runTasks.tasks.includes(t.replace(/^.*\//, '')))

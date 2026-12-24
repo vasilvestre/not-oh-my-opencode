@@ -10,7 +10,7 @@ This directory builds a Docker image that carries the full local OpenCode harnes
 | `Dockerfile.bench` | Builds `opencode-harness-bench:local` from the base image and adds the `bench` workflow pack |
 | `build.sh` | Stages `.build-context/`, builds the base image, then calls `build-bench.sh` |
 | `build-bench.sh` | Builds the derived bench image from `bench-pack/`, on the base named by `IMAGE` (default `opencode-harness:local`); `BENCH_IMAGE` names the result |
-| `public/` | Fixed subsets of Terminal-Bench 2.1 on three arms (plain OpenCode, harness, harness with AWF), with calibration and a paired report; see [public/README.md](public/README.md) |
+| `public/` | Fixed subsets of Terminal-Bench 2.1 on plain OpenCode and on the harness, AWF off, with calibration and a paired report; see [public/README.md](public/README.md) |
 | `snapshot-skills.sh` | Copies a bench image's skills to `.skills/<version>/` for the public suites; `build-bench.sh` runs it |
 | `pr-bench/` | One plain request with and without AWF, on a local GitHub. See its README |
 | `sync-control.mjs` | Rewrites each `*-noawf` suite from its AWF suite; `--check` fails on any drift (CI and `verify-suite.sh` run it) |

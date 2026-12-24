@@ -544,8 +544,7 @@ fn series_block(move list: Vec<Row>) -> str {
 const METHOD: str = r"<p class='lede'>What the arms are, how to read an interval, and what this benchmark cannot show.</p>
 <h2>The arms</h2>
 <dl><dt>bare</dt><dd>OpenCode alone: no plugin, no skill.</dd>
-<dt>harness-&lt;version&gt;</dt><dd>Every plugin and skill of that harness version, AWF off.</dd>
-<dt>harness-awf-&lt;version&gt;</dt><dd>The full harness, with the task routed through the AWF workflow.</dd></dl>
+<dt>harness-&lt;version&gt;</dt><dd>Every plugin and skill of that harness version, AWF off: no AWF workflow fits these tasks.</dd></dl>
 <p>All arms of a run share the model, the OpenCode version, the permissions and the tasks. Each sample runs every arm once, in shuffled order.</p>
 <h2>The score</h2>
 <p>The share of scored trials the hidden tests accept. A failure, an agent timeout and an agent error count against the arm. A provider or infra failure is left out, whatever its result, and is always shown beside the score.</p>
