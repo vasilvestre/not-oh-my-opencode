@@ -87,6 +87,12 @@ svg { display: block; }
 .cell { background: color-mix(in srgb, var(--s1) calc(var(--share) * 0.35), var(--bg)); }
 .cell small { display: block; color: var(--text); }
 .grid td { min-width: 150px; }
+.measure { min-width: 150px; }
+.bar { display: block; height: 6px; margin-top: 6px; width: var(--share); background: var(--s1); border-radius: 0 3px 3px 0; }
+.asks th[scope='row'] { white-space: normal; min-width: 260px; }
+.asks .muted { font-weight: 400; }
+details { margin: 16px 0; }
+summary { cursor: pointer; font-weight: 600; }
 
 dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; }
 dt { color: var(--muted); }

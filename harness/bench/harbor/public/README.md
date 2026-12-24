@@ -87,7 +87,7 @@ The report opens with a **scoreboard**: one row per arm, ranked by score. The sc
 
 `leaderboard.mjs` builds the same table from every record in `results/history.jsonl`, one section per suite and subset, so models, OpenCode versions and harness commits rank side by side over time. `--latest` keeps the newest record per model, OpenCode version and arm.
 
-`node site/build.mjs` turns the same history into pages under `site/dist/bench/`: the leaderboard with its verdicts, one page per record, the evolution by harness version, and the method. They publish with the GitHub Pages site once `results/history.jsonl` is committed. A record made before `perTask` existed renders without its task grid.
+`node site/build.mjs` turns the same history into pages under `site/dist/bench/`: the leaderboard with its verdicts, one page per record, the evolution by harness version, the method, and the AWF page, which reads the pull request bench's own history. They publish with the GitHub Pages site once `results/history.jsonl` is committed. A record made before `perTask` existed renders without its task grid.
 
 The pages and the `leaderboard.mjs` tables are written in [Blood](https://github.com/anomalyco/blood) and compiled to `board/board.wasm`, which runs in Node and in the browser. The module is committed, so nobody needs the compiler to build the site. After a change to `board/*.blood`, run `board/build.sh` with Blood 0.0.20 and clang on the `PATH`, then commit `board.wasm` and `board.sum`: `board.test.mjs` fails when they do not match the sources.
 

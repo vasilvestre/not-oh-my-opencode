@@ -1,4 +1,4 @@
-/// The four pages. Every value read from a record goes through `esc`.
+/// The pages. Every value read from a record goes through `esc`.
 namespace board
 
 const REPO: str = "https://github.com/vasilvestre/not-oh-my-opencode"
@@ -6,16 +6,20 @@ const TOOLS: str = "harness/bench/harbor/public"
 
 fn shell(title: str, here: str, body: str) -> str {
     let nav = ""
-    for item in [("index.html", "Leaderboard"), ("evolution.html", "Evolution"), ("method.html", "Method")] {
+    for item in [("index.html", "Leaderboard"), ("evolution.html", "Evolution"), ("awf.html", "AWF"), ("method.html", "Method")] {
         let current = if item.0 == here { " aria-current='page'" } else { "" }
         nav.push("<a href='${item.0}'$current>${item.1}</a>")
     }
     let out = "<!doctype html>\n<html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'>"
-    out.push("<title>${esc(title)} · harness benchmarks</title><meta name='description' content='Terminal-Bench 2.1 subsets, plain OpenCode against the harness, with 95% intervals.'>")
+    out.push("<title>${esc(title)} · harness benchmarks</title><meta name='description' content='Benchmarks of plain OpenCode against the harness, with 95% intervals.'>")
     out.push("<link rel='icon' href='data:,'><script>try{var t=localStorage.getItem('theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script>")
     out.push("<link rel='stylesheet' href='style.css'></head><body><a class='skip' href='#main'>Skip to content</a>")
     out.push("<header><a class='home' href='../'>not-oh-my-opencode</a><nav aria-label='Benchmark pages'>$nav</nav></header>")
     out.push("<main id='main'><h1>${esc(title)}</h1>$body</main>")
+    if here == "awf.html" {
+        out.push("<footer>Pull request bench: squash and rebase cases on a local GitHub. <a href='$REPO/tree/main/harness/bench/harbor/pr-bench'>Source</a></footer></body></html>\n")
+        return out
+    }
     out.push("<footer>A score covers a frozen subset of Terminal-Bench 2.1. It is <strong>not comparable with the official Terminal-Bench leaderboard</strong>, which runs every task. <a href='method.html'>How to read these numbers</a> · <a href='$REPO/tree/main/$TOOLS'>Source</a></footer>")
     out.push("</body></html>\n")
     out
@@ -27,10 +31,11 @@ fn empty_state() -> str {
     out
 }
 
-pub fn site(recs: Vec<Rec>) -> Map<str, str> {
+pub fn site(recs: Vec<Rec>, pr: Vec<PrRec>) -> Map<str, str> {
     let files: Map<str, str> = Map.new()
     let rows = rows_of(recs)
     files.insert("method.html", shell("Method", "method.html", METHOD))
+    files.insert("awf.html", shell("AWF on pull requests", "awf.html", pr_page(pr)))
     if rows.is_empty() {
         files.insert("index.html", shell("Leaderboard", "index.html", empty_state()))
         files.insert("evolution.html", shell("Evolution", "evolution.html", empty_state()))
@@ -544,7 +549,7 @@ fn series_block(move list: Vec<Row>) -> str {
 const METHOD: str = r"<p class='lede'>What the arms are, how to read an interval, and what this benchmark cannot show.</p>
 <h2>The arms</h2>
 <dl><dt>bare</dt><dd>OpenCode alone: no plugin, no skill.</dd>
-<dt>harness-&lt;version&gt;</dt><dd>Every plugin and skill of that harness version, AWF off: no AWF workflow fits these tasks.</dd></dl>
+<dt>harness-&lt;version&gt;</dt><dd>Every plugin and skill of that harness version, AWF off: no AWF workflow fits these tasks. The <a href='awf.html'>AWF page</a> measures it on pull requests.</dd></dl>
 <p>All arms of a run share the model, the OpenCode version, the permissions and the tasks. Each sample runs every arm once, in shuffled order.</p>
 <h2>The score</h2>
 <p>The share of scored trials the hidden tests accept. A failure, an agent timeout and an agent error count against the arm. A provider or infra failure is left out, whatever its result, and is always shown beside the score.</p>

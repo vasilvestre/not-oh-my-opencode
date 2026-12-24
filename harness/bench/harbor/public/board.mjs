@@ -1,5 +1,5 @@
-// Reads results/history.jsonl and renders it: the Markdown leaderboard and the
-// benchmark pages. The rendering is Blood code (board/*.blood) compiled to
+// Reads results/history.jsonl, and pr-bench's own, and renders them: the
+// Markdown leaderboard and the benchmark pages. The rendering is Blood code (board/*.blood) compiled to
 // board/board.wasm, so the CLI, the site build and the browser share it.
 
 import { createHash } from 'node:crypto'
@@ -11,6 +11,7 @@ import { nonInferiority } from './lib.mjs'
 const HERE = path.dirname(new URL(import.meta.url).pathname)
 const BOARD = path.join(HERE, 'board')
 export const HISTORY = path.join(HERE, 'results', 'history.jsonl')
+export const PR_HISTORY = path.join(HERE, '..', 'pr-bench', 'results', 'history.jsonl')
 
 export function readHistory(file = HISTORY) {
   if (!fs.existsSync(file)) return []
@@ -56,8 +57,12 @@ const PRIVATE = [
   /\b(?:sk-[\w-]{16,}|ghp_\w{20,}|Bearer [\w.-]{16,})/,
 ]
 
-export function sitePages(records) {
-  const { files } = board({ op: 'site', records: judge(records) })
+// A run recorded twice keeps its newest record; the newest run comes first.
+const newestRuns = (records) =>
+  [...new Map([...records].sort((a, b) => (a.recordedAt < b.recordedAt ? -1 : 1)).map((r) => [r.runId, r])).values()].reverse()
+
+export function sitePages(records, pr = []) {
+  const { files } = board({ op: 'site', records: judge(records), pr: newestRuns(pr) })
   for (const [name, text] of Object.entries(files)) {
     for (const re of PRIVATE) {
       const hit = text.match(re)
@@ -67,8 +72,8 @@ export function sitePages(records) {
   return files
 }
 
-export function writeSite(out, records = readHistory()) {
-  const files = sitePages(records)
+export function writeSite(out, records = readHistory(), pr = readHistory(PR_HISTORY)) {
+  const files = sitePages(records, pr)
   fs.rmSync(out, { recursive: true, force: true })
   fs.mkdirSync(out, { recursive: true })
   for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(out, name), text)

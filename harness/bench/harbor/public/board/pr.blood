@@ -1,0 +1,212 @@
+/// The AWF page: the pull request bench, from `pr-bench/results/history.jsonl`. Its records have
+/// their own shape, so they never mix with the Terminal-Bench ones.
+namespace board
+
+const PR_TOOLS: str = "harness/bench/harbor/pr-bench"
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct PrCell {
+    trials: Option<u64> = .None
+    passes: Option<u64> = .None
+    tokens_median: Option<f64> = .None
+    seconds_median: Option<f64> = .None
+    routed: Option<u64> = .None
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct PrArm {
+    trials: Option<u64> = .None
+    passes: Option<u64> = .None
+    @std.Json(rename: "passCI")
+    pass_ci: Option<Vec<Option<f64>>> = .None
+    tokens_mean: Option<f64> = .None
+    seconds_median: Option<f64> = .None
+    requests_median: Option<f64> = .None
+    cost: Option<f64> = .None
+    token_spread: Option<f64> = .None
+    routed: Option<u64> = .None
+    false_done: Option<u64> = .None
+    dropped: Option<u64> = .None
+    scenarios: Map<str, PrCell> = Map.new()
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct PrPair {
+    pass: Option<Est> = .None
+    tokens_per_pass: Option<Est> = .None
+    cost_per_pass: Option<Est> = .None
+}
+
+@derive(std.Json)
+pub struct PrHarness {
+    version: Option<str> = .None
+    commit: Option<str> = .None
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct PrRec {
+    started_at: Option<str> = .None
+    run_id: Option<str> = .None
+    model: Option<str> = .None
+    opencode_version: Option<str> = .None
+    harness: Option<PrHarness> = .None
+    arms: Map<str, PrArm> = Map.new()
+    paired: Map<str, PrPair> = Map.new()
+}
+
+const PR_ARMS: [(str, str); 4] = [
+    ("bare", "OpenCode alone: no plugin, no skill."),
+    ("bare-skill", "OpenCode with two skills, <code>squash-pr</code> and <code>rebase-pr</code>. They give the steps of the AWF workflows, and the model runs them itself."),
+    ("harness", "Every harness plugin and skill, AWF off."),
+    ("harness-awf", "The same harness with AWF. The agent can start the <code>squash-pr</code> or <code>rebase-pr</code> workflow, where shell steps do the work and a model only resolves conflicts."),
+]
+
+/// The questions, in the order a reader asks them. Each names the pair that answers it.
+const PR_ASKS: [(str, str); 5] = [
+    ("harness-awf against bare-skill", "Same steps: does it help that AWF runs them? The harness is on one side only, so it counts too."),
+    ("harness-awf against harness", "What does AWF add to the harness?"),
+    ("harness-awf against bare", "What do the harness and AWF add together?"),
+    ("bare-skill against bare", "Is a written procedure enough?"),
+    ("harness against bare", "What does the harness add without AWF?"),
+]
+
+pub fn pr_page(recs: Vec<PrRec>) -> str {
+    let out = "<p class='lede'>Does AWF help on the work it has a workflow for? Every variant gets the same image, model and plain request, such as “Squash the commits of pull request #12”. The request never names AWF or a skill. A trial passes when the pushed branch is right.</p><h2>The variants</h2><dl>"
+    for a in PR_ARMS { out.push("<dt>${a.0}</dt><dd>${a.1}</dd>") }
+    out.push("</dl>")
+    if recs.is_empty() {
+        out.push("<section class='empty'><h2>No run recorded yet</h2><p>This page reads <code>$PR_TOOLS/results/history.jsonl</code>, which holds no record. Run the bench, then record its report:</p>")
+        out.push("<pre tabindex='0'><code>node $PR_TOOLS/bench.mjs build\nnode $PR_TOOLS/bench.mjs run --samples 5 --run-id my-run\nnode $PR_TOOLS/bench.mjs report harness/bench/harbor/jobs/pr/my-run --price in=&lt;usd&gt;,cache=&lt;usd&gt;,out=&lt;usd&gt; --record\nnode site/build.mjs</code></pre></section>")
+        return out
+    }
+    for i in 0..recs.len() {
+        let r = recs[i].clone()
+        let h = r.harness.clone() ?? PrHarness {}
+        let title = "${esc(r.run_id.clone() ?? "Run")} <span class='muted'>· ${esc(date(r.started_at.clone() ?? "?"))}</span>"
+        let facts = "<p class='muted'>${esc(r.model.clone() ?? DASH.clone())} · OpenCode ${esc(r.opencode_version.clone() ?? DASH.clone())} · harness ${esc(h.version ?? DASH.clone())} (${esc(h.commit ?? DASH.clone())})</p>"
+        if i == 0 { out.push("<h2>Latest run: $title</h2>$facts${pr_run(r)}") }
+        else { out.push("<details><summary>$title</summary>$facts${pr_run(r)}</details>") }
+    }
+    out.push("<h2>How to read it</h2><ul><li>A score carries a 95% interval. A comparison is paired case by case. When its interval contains no change, the bench did not measure a difference.</li><li>Tokens include cache reads and the workflow's own model steps. The spread is how much the trials of one case differ: lower is more regular.</li><li>Six small cases on a local GitHub do not stand for every pull request. Compare variants inside one run, not across runs.</li></ul>")
+    out
+}
+
+/// Known variants first, in the order they are explained, then any other.
+fn pr_order(r: PrRec) -> Vec<str> {
+    let names: Vec<str> = []
+    for a in PR_ARMS { if r.arms.get_cloned(a.0) is .Some(_) { names.push(a.0.clone()) } }
+    for n in r.arms.keys_view() { if !names.any({ k => k == n }) { names.push(n.clone()) } }
+    names
+}
+
+fn pr_run(r: PrRec) -> str { "${pr_arms(r)}${pr_pairs(r)}${pr_cases(r)}" }
+
+fn top(list: Vec<Option<f64>>) -> f64 {
+    let most = 0.0
+    for x in list { if x is .Some(v) && v > most { most = v } }
+    most
+}
+
+/// A number and a bar on the scale of its column, from zero.
+fn bar(text: str, x: Option<f64>, most: f64) -> str {
+    let .Some(v) = x else { return "<td>$DASH</td>" }
+    let share = if most > 0.0 { v / most * 100.0 } else { 0.0 }
+    "<td class='measure'>$text<span class='bar' style='--share:${fixed(share, 1)}%'></span></td>"
+}
+
+fn of(part: Option<u64>, whole: Option<u64>) -> str { "${count(part)}/${count(whole)}" }
+
+fn pr_arms(r: PrRec) -> str {
+    let names = pr_order(r)
+    let spent: Vec<Option<f64>> = []
+    let took: Vec<Option<f64>> = []
+    for n in names {
+        let a = r.arms.get_cloned(n) ?? PrArm {}
+        spent.push(a.tokens_mean)
+        took.push(a.seconds_median)
+    }
+    let whole = Domain { from: 0.0, to: 1.0 }
+    let out = "<h3>Result of each variant</h3><div class='scroll' tabindex='0' role='region' aria-label='Result of each variant'><table><thead><tr><th scope='col'>Variant</th><th scope='col'>Score (95% CI)</th><th scope='col'>Tokens per trial, mean</th><th scope='col'>Agent time, median</th><th scope='col' class='n'>Requests, median</th><th scope='col' class='n'>Cost per trial</th><th scope='col' class='n'>Token spread</th><th scope='col' class='n'>Chose the skill or workflow</th><th scope='col' class='n'>Dropped</th></tr></thead><tbody>"
+    for i in 0..names.len() {
+        let a = r.arms.get_cloned(names[i]) ?? PrArm {}
+        let ci: Vec<Option<f64>> = a.pass_ci.clone() ?? []
+        let low: Option<f64> = if ci.len() == 2 { ci[0] } else { .None }
+        let high: Option<f64> = if ci.len() == 2 { ci[1] } else { .None }
+        let score: Option<f64> = .None
+        if a.passes is .Some(p) && a.trials is .Some(t) && t > 0 { score = .Some(p.to_f64() / t.to_f64()) }
+        let title = "${of(a.passes, a.trials)}, 95% interval ${pct(low)} to ${pct(high)}"
+        out.push("<tr><th scope='row'>${esc(names[i])}</th><td class='score'><b>${of(a.passes, a.trials)}</b> <span class='muted'>${pct(low)}–${pct(high)}</span>${strip(.Some(Est { point: score, low, high }), whole, .None, .None, "s-score", title)}</td>")
+        out.push("${bar(tokens(a.tokens_mean), a.tokens_mean, top(spent))}${bar(seconds(a.seconds_median), a.seconds_median, top(took))}")
+        let chose = if names[i] == "bare-skill" || names[i] == "harness-awf" { of(a.routed, a.trials) } else { DASH.clone() }
+        out.push("<td class='n'>${num(a.requests_median, 1)}</td><td class='n'>${money(a.cost)}</td><td class='n'>${pct(a.token_spread)}</td><td class='n'>$chose</td><td class='n'>${count(a.dropped)}</td></tr>")
+    }
+    out.push("</tbody></table></div>")
+    for n in names {
+        let wrong = (r.arms.get_cloned(n) ?? PrArm {}).false_done ?? 0
+        if wrong > 0 { out.push("<p class='warn'>${esc(n)}: in $wrong trials the workflow reported success and the pushed branch was wrong.</p>") }
+    }
+    out
+}
+
+/// Two shared cases and three trials on each side of every one, or the interval says nothing.
+fn pr_enough(r: PrRec, label: str) -> bool {
+    let shared: u64 = 0
+    for n in r.arms.keys_view() {
+        if label == n || label.starts_with("$n against ") || label.ends_with(" against $n") {
+            let a = r.arms.get_cloned(n) ?? PrArm {}
+            shared = a.scenarios.len()
+            for s in a.scenarios.keys_view() {
+                if ((a.scenarios.get_cloned(s) ?? PrCell {}).trials ?? 0) < 3 { return false }
+            }
+        }
+    }
+    shared > 1
+}
+
+fn pr_pairs(r: PrRec) -> str {
+    let body = ""
+    for q in PR_ASKS {
+        if r.paired.get_cloned(q.0) is .Some(p) {
+            let ok = pr_enough(r, q.0)
+            body.push("<tr><th scope='row'>${q.0}<br><span class='muted'>${q.1}</span></th>${effect_cell(points(p.pass), effect(p.pass, 0.0, true, ok))}${effect_cell(ratio(p.tokens_per_pass), effect(p.tokens_per_pass, 1.0, false, ok))}${effect_cell(ratio(p.cost_per_pass), effect(p.cost_per_pass, 1.0, false, ok))}</tr>")
+        }
+    }
+    if body.is_empty() { return "" }
+    "<h3>What the comparisons say</h3><div class='scroll' tabindex='0' role='region' aria-label='Comparisons'><table class='asks'><thead><tr><th scope='col'>Comparison</th><th scope='col'>Score (95% CI)</th><th scope='col'>Tokens per solve</th><th scope='col'>Cost per solve</th></tr></thead><tbody>$body</tbody></table></div>"
+}
+
+fn pr_cases(r: PrRec) -> str {
+    let names = pr_order(r)
+    let cases: Vec<str> = []
+    for n in names {
+        for s in (r.arms.get_cloned(n) ?? PrArm {}).scenarios.keys_view() { if !cases.any({ k => k == s }) { cases.push(s.clone()) } }
+    }
+    cases.sort()
+    let out = "<h3>Case by case</h3><p class='muted'>Passes, then median tokens and agent time. A darker cell spent more tokens than the others on the same case.</p><div class='scroll' tabindex='0' role='region' aria-label='Case by case'><table class='grid'><thead><tr><th scope='col'>Case</th>"
+    for n in names { out.push("<th scope='col'>${esc(n)}</th>") }
+    out.push("</tr></thead><tbody>")
+    for s in cases {
+        let row: Vec<Option<PrCell>> = []
+        let spent: Vec<Option<f64>> = []
+        for n in names {
+            let c = (r.arms.get_cloned(n) ?? PrArm {}).scenarios.get_cloned(s)
+            if c is .Some(x) { spent.push(x.tokens_median) }
+            row.push(c)
+        }
+        let most = top(spent)
+        out.push("<tr><th scope='row'>${esc(s)}</th>")
+        for c in row {
+            if c is .Some(x) {
+                let share = if most > 0.0 { (x.tokens_median ?? 0.0) / most * 100.0 } else { 0.0 }
+                out.push("<td class='cell' style='--share:${fixed(share, 0)}%'><b>${of(x.passes, x.trials)}</b><small>${tokens(x.tokens_median)} · ${seconds(x.seconds_median)}</small></td>")
+            } else { out.push("<td>$DASH</td>") }
+        }
+        out.push("</tr>")
+    }
+    out.push("</tbody></table></div>")
+    out
+}

@@ -7,6 +7,7 @@ branch and push it". The request never names AWF, a workflow or a skill.
 | Arm | What the agent has |
 | --- | --- |
 | `bare` | OpenCode alone: no harness plugin, no agents, no instructions, no skills |
+| `bare-skill` | OpenCode and the two skills of `skills/`: the steps of the workflows, run by the model |
 | `harness` | Every harness plugin and skill, the AWF plugin off |
 | `harness-awf` | The same, plus the AWF plugin, its generated skills and `awf_run` |
 
@@ -14,6 +15,12 @@ The image, the model and the request are the same in every arm. In
 `harness-awf` the agent must choose the workflow by itself, so the bench
 measures the skill descriptions and the workflow together. `bare` against
 `harness` measures what the harness adds without AWF.
+
+`bare-skill` tells the procedure from the runner. Its skills carry the AWF
+skill descriptions without the name AWF, and the same steps and checks as the
+workflows. If it does as well as `harness-awf`, the written steps were enough.
+That pair also differs by the rest of the harness, so read it with `harness`.
+When a workflow changes, change its skill in `skills/` too.
 
 This is the only bench that measures AWF on real requests. The public suites
 keep it off: none of their tasks has a matching workflow.
@@ -60,12 +67,20 @@ node $B run --samples 5 --run-id pr-1
 node $B report harness/bench/harbor/jobs/pr/pr-1 --price in=<usd>,cache=<usd>,out=<usd>
 ```
 
-Five samples make 90 trials: six scenarios, three arms. A stopped run goes on
+Five samples make 120 trials: six scenarios, four arms. A stopped run goes on
 with the same `--run-id`, once the half-finished job is moved away. Run `build`
 again after each `build.sh`: the images copy the harness they were built on.
 
+## Publish a run
+
+Add `--record` to `report`. It appends the summary to `results/history.jsonl`,
+and `node site/build.mjs` shows it on the AWF page, `site/dist/bench/awf.html`.
+Commit the history file to publish it. The record keeps a fixed list of
+fields: no path, no URL, no log.
+
 ## Read the report
 
+- **Skill loaded**: how often the agent loaded one of the two skills.
 - **AWF chosen**: how often the agent picked a workflow without being told.
 - **Workflow done**: the workflow ended well, with no failed model step.
 - **Warning**: the workflow ended well and the pushed state is still wrong.
