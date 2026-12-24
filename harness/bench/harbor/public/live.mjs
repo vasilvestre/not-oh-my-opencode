@@ -71,8 +71,11 @@ function readRun(root, name, lines) {
   const perJob = manifest.taskSet?.tasks?.length ?? scenarios?.length ?? Math.max(0, ...jobs.map((j) => j.result.n_total_trials ?? 0))
   const alive = isAlive(name, lines)
   const active = alive ? sum('n_running_trials') : 0
+  const plan = scenarios
+    ? Array.from({ length: manifest.samples }, (_, i) => manifest.arms.map((arm) => ({ sample: i + 1, arm }))).flat()
+    : (manifest.plan ?? [])
   const done = sum('n_completed_trials')
-  const total = (scenarios ? manifest.arms.length * manifest.samples : (manifest.plan?.length ?? 0)) * perJob
+  const total = plan.length * perJob
   const finishedAt = manifest.finishedAt ?? (scenarios && done >= total ? jobs.map((j) => j.result.finished_at ?? '').sort().at(-1) : null)
   // A resumed run keeps the finishedAt of its first pass, so a live process wins.
   const state = alive ? (active || jobs.length ? 'running' : 'waiting') : finishedAt ? 'finished' : 'stopped'
@@ -88,6 +91,7 @@ function readRun(root, name, lines) {
     done,
     total,
     active,
+    plan,
     manifest,
   }
 }
@@ -259,10 +263,10 @@ export async function render(pathname, { root: roots = JOBS, lines, prices = {} 
     return livePage({ view: 'trial', runs: [run], trials: [{ ...trial, context: trial.context ?? context }], events: list.slice(-EVENTS).reverse(), note })
   }
 
+  const planned = run.manifest.taskSet?.tasks ?? run.manifest.scenarios ?? []
   const trials = dirs(path.join(root, name)).flatMap((j) =>
     dirs(path.join(root, name, j)).filter((t) => t.includes('__')).map((t) => readTrial(root, run, j, t, prices)),
   )
-  trials.sort((a, b) => a.sample.localeCompare(b.sample, 'en', { numeric: true }))
   const shown = await Promise.all(
     trials.map(async (t) => {
       if (t.state !== 'running') return t
@@ -270,7 +274,26 @@ export async function render(pathname, { root: roots = JOBS, lines, prices = {} 
       return { ...t, context, last: oneLine(list.at(-1)) }
     }),
   )
-  const tasks = [...new Set([...(run.manifest.taskSet?.tasks ?? run.manifest.scenarios ?? []), ...trials.map((t) => t.task)])].sort()
+  // Harbor cuts a long task name in the folder of a trial that has not ended.
+  for (const t of shown) if (!planned.includes(t.task)) t.task = planned.find((task) => task.startsWith(t.task)) ?? t.task
+  const tasks = [...new Set([...planned, ...shown.map((t) => t.task)])].sort()
+  const live = run.state === 'running' || run.state === 'waiting'
+  const jobs = run.plan.map(({ arm, sample }) => {
+    const id = `${arm}-s${sample}`
+    const mine = shown.filter((t) => t.job === id)
+    const missing = tasks.filter((task) => !mine.some((t) => t.task === task))
+    shown.push(...missing.map((task) => ({ job: id, name: '', arm, task, sample: `s${sample}`, state: live ? 'to run' : 'not run' })))
+    const finished = readJson(path.join(root, name, id, 'result.json'))?.finished_at
+    const started = dirs(path.join(root, name)).includes(id)
+    return {
+      arm,
+      sample: `s${sample}`,
+      state: finished ? 'done' : live ? (started ? 'running' : 'to run') : started ? 'stopped' : 'not run',
+      done: mine.filter((t) => t.state !== 'running' && t.state !== 'stopped').length,
+      total: tasks.length,
+    }
+  })
+  shown.sort((a, b) => a.sample.localeCompare(b.sample, 'en', { numeric: true }))
   const scored = trials.filter((t) => SCORED.has(t.state))
   const sum = (key) => {
     const values = scored.map((t) => t[key]).filter(Number.isFinite)
@@ -278,7 +301,7 @@ export async function render(pathname, { root: roots = JOBS, lines, prices = {} 
   }
   const totals = { agent_sec: sum('sec'), input: sum('input'), output: sum('output'), cost: sum('cost') }
   const flags = { priced: Boolean(prices[run.model]), analysis: scored.length > 0 && run.state !== 'running' && run.state !== 'waiting' }
-  return livePage({ view: 'run', runs: [{ ...run, ...totals, ...flags }], by_task: byTask(trials), arms: run.manifest.arms ?? [], tasks, trials: shown })
+  return livePage({ view: 'run', runs: [{ ...run, ...totals, ...flags }], by_task: byTask(trials), arms: run.manifest.arms ?? [], tasks, jobs, trials: shown })
 }
 
 const FILES = { '/style.css': 'text/css', '/live.js': 'text/javascript' }

@@ -26,7 +26,7 @@ function fixture(t) {
   const run = path.join(root, 'demo')
   write(path.join(run, 'run.json'), {
     suite: 'tb21-hard', subset: 'main', arms: ['bare', 'harness-0.3.9'], model: 'm<1>', opencodeVersion: '2.6.3',
-    taskSet: { name: 'ablation', tasks: ['task-a', 'task-b'] }, plan: [{}, {}], startedAt: '2026-12-23T10:00:00.000Z',
+    taskSet: { name: 'ablation', tasks: ['task-a', 'task-b'] }, plan: [{ sample: 1, arm: 'bare' }, { sample: 1, arm: 'harness-0.3.9' }], startedAt: '2026-12-23T10:00:00.000Z',
   })
   write(path.join(run, 'bare-s1', 'result.json'), { n_total_trials: 2, stats: { n_completed_trials: 1, n_running_trials: 0 } })
   write(path.join(run, 'bare-s1', 'task-a__X', 'result.json'), { task_name: 'x/task-a', finished_at: '2026-12-23T10:05:00Z', verifier_result: { rewards: { reward: 1 } } })
@@ -54,8 +54,22 @@ test('the run page shows each trial, its state and its last step', async (t) => 
   assert.match(page, /● running/)
   assert.match(page, /shell: ls &lt;dir&gt;/)
   assert.match(page, /1\.5k/)
-  assert.match(page, /<th scope='row'>task-b<\/th><td>–<\/td><td>–<\/td>/)
+  assert.match(page, /<th scope='row'>task-b<\/th>(<td><div class='trials'><div><span class='trial muted'>s1 <span class='badge thin'>○ to run<\/span><\/span><\/div><\/div><\/td>){2}/)
   assert.doesNotMatch(page, /m<1>/)
+})
+
+test('the run page counts samples and jobs, and names what is left', async (t) => {
+  const root = prFixture(t)
+  const file = path.join(root, 'pr-demo', 'run.json')
+  write(file, { ...JSON.parse(fs.readFileSync(file, 'utf8')), samples: 3 })
+  write(path.join(root, 'pr-demo', 'harness-awf-s2', 'squash-sim__Y', 'config.json'), {})
+  const live = await render('/run/pr-demo', { root, lines: ['node bench.mjs run --run-id pr-demo'] })
+  assert.match(live, /<b>Jobs done: 2 \/ 6<\/b> · arms: 2 · samples per arm: 3 · trials per job: 1/)
+  assert.match(live, /<td><span class='badge '>✓ done<\/span> <small>1\/1<\/small><\/td><td><span class='badge on'>● running<\/span> <small>0\/1<\/small><\/td><td><span class='badge thin'>○ to run<\/span><\/td>/)
+  assert.doesNotMatch(live, /<th scope='row'>squash-sim</, 'a cut task name joins its task')
+  const stopped = await render('/run/pr-demo', { root, lines: [] })
+  assert.match(stopped, /not run/)
+  assert.doesNotMatch(stopped, /to run/)
 })
 
 test('the run page sums time and tokens per task, and prices them only when told', async (t) => {
