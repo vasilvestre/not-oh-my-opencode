@@ -296,5 +296,55 @@
    "The twelve changes are known in advance and sit in one file. Real work finds them one by one.",
    "A few trials per line only show large differences. There is no interval here, so read a small gap as noise."
   ]
+ },
+ {
+  "plugin": "opencode-skill-scope",
+  "date": "2026-12-24",
+  "opencodeVersion": "2.6.3",
+  "question": "Does hiding the skills that do not fit a project cost anything? The plugin removes them from the list the model reads, and the model can still load them by name.",
+  "tables": [
+   {
+    "title": "A house rule written in one skill",
+    "note": "Four small projects. A trial passes only when the code follows a rule that is written in one skill and nowhere else. 92 skills installed, twenty trials per line.",
+    "rows": [
+     {
+      "model": "muse-ember-1.1",
+      "arm": "without that skill (control)",
+      "trials": 20,
+      "passes": 0,
+      "firstRequest": 17795,
+      "seconds": 49.3,
+      "cost": 0.00371
+     },
+     {
+      "model": "muse-ember-1.1",
+      "arm": "every skill listed",
+      "trials": 20,
+      "passes": 20,
+      "firstRequest": 17919,
+      "seconds": 25.7,
+      "cost": 0.00198
+     },
+     {
+      "model": "muse-ember-1.1",
+      "arm": "filtered by the plugin",
+      "trials": 20,
+      "passes": 20,
+      "firstRequest": 11146,
+      "seconds": 27.9,
+      "cost": 0.00267
+     }
+    ],
+    "findings": [
+     "The first request is 38% smaller, and every filtered trial still passes.",
+     "In half of the filtered trials the needed skill was hidden. The model loaded it by name every time.",
+     "It is not cheaper or faster here: the provider caches the skill list, so the tokens saved were almost free."
+    ]
+   }
+  ],
+  "limits": [
+   "The skills have names that announce their content, and each request mentions the house rules. A vague name, or a request without a hint, is not tested.",
+   "One model only."
+  ]
  }
 ]

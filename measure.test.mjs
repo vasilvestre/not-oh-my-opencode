@@ -68,9 +68,9 @@ test('lint report prints totals and findings', () => {
 
 test('the rollout report adds subagents to their session and leaves out unreadable ones', () => {
   const db = new DatabaseSync(':memory:')
-  db.exec(`CREATE TABLE session_v2 (id TEXT, model TEXT, tokens_output INTEGER, cost REAL);
+  db.exec(`CREATE TABLE session_v2 (id TEXT, model TEXT, tokens_input INTEGER, tokens_cache_read INTEGER, tokens_cache_write INTEGER, tokens_output INTEGER, cost REAL);
     CREATE TABLE session_part (session_id TEXT, type TEXT, data TEXT)`)
-  const session = db.prepare('INSERT INTO session_v2 VALUES (?, ?, ?, ?)')
+  const session = db.prepare('INSERT INTO session_v2 VALUES (?, ?, 10, 1000, 5, ?, ?)')
   for (const id of ['a', 'a-child', 'b', 'lost']) session.run(id, '{"id":"m"}', 100, 0.5)
   const part = db.prepare("INSERT INTO session_part VALUES (?, 'tool', ?)")
   const call = (id, name, status) => part.run(id, JSON.stringify({ name, state: { status } }))
@@ -78,11 +78,13 @@ test('the rollout report adds subagents to their session and leaves out unreadab
   call('a-child', 'edit', 'error')
   call('b', 'edit', 'completed')
   call('b', 'shell', 'error')
+  call('b', 'skill', 'completed')
+  call('b', 'skill', 'error')
   const draw = (sessionID, root, on) => ({ plugin: 'p', event: 'rollout', sessionID, root, on })
   const lines = [draw('a', 'a', true), draw('a', 'a', true), draw('a-child', 'a', true), draw('b', 'b', false), draw('lost', null, true)]
   const printed = renderRollout(compareRollout(lines, db)).join('\n')
-  assert.match(printed, /p m on: 1 sessions, 2 edits, 50\.0% failed, 200 output tokens, \$1\.0000/)
-  assert.match(printed, /p m off: 1 sessions, 1 edits, 0\.0% failed, 100 output tokens, \$0\.5000/)
+  assert.match(printed, /p m on: 1 sessions, 2 edits, 50\.0% failed, 0 skill loads, 2030 input tokens, 200 output tokens, \$1\.0000/)
+  assert.match(printed, /p m off: 1 sessions, 1 edits, 0\.0% failed, 1 skill loads, 1015 input tokens, 100 output tokens, \$0\.5000/)
 })
 
 test('the rollout report says what to set when nothing was drawn', () => {

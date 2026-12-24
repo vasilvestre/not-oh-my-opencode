@@ -163,19 +163,23 @@ export function compareRollout(lines, db) {
   for (const e of lines) {
     if (e.event === 'rollout' && e.root) drawn.set(`${e.plugin} ${e.sessionID}`, e)
   }
-  const session = db.prepare('SELECT model, tokens_output AS output, cost FROM session_v2 WHERE id = ?')
+  const session = db.prepare('SELECT model, tokens_input + tokens_cache_read + tokens_cache_write AS input, tokens_output AS output, cost FROM session_v2 WHERE id = ?')
   const edits = db.prepare(`SELECT count(*) AS calls, coalesce(sum(json_extract(data, '$.state.status') = 'error'), 0) AS failed
     FROM session_part WHERE session_id = ? AND type = 'tool'
     AND json_extract(data, '$.name') IN ('edit', 'hashline_edit', 'write', 'patch')`)
+  const skills = db.prepare(`SELECT count(*) AS loads FROM session_part WHERE session_id = ? AND type = 'tool'
+    AND json_extract(data, '$.name') = 'skill' AND json_extract(data, '$.state.status') = 'completed'`)
   const roots = new Map()
   for (const e of drawn.values()) {
     const row = session.get(e.sessionID)
     if (!row) continue
     const key = `${e.plugin} ${e.root}`
-    const root = roots.get(key) ?? { plugin: e.plugin, on: e.on, model: 'unknown', output: 0, cost: 0, calls: 0, failed: 0 }
+    const root = roots.get(key) ?? { plugin: e.plugin, on: e.on, model: 'unknown', input: 0, output: 0, cost: 0, calls: 0, failed: 0, loads: 0 }
     if (e.sessionID === e.root && row.model) root.model = JSON.parse(row.model).id
     const { calls, failed } = edits.get(e.sessionID)
+    root.input += row.input
     root.output += row.output
+    root.loads += skills.get(e.sessionID).loads
     root.cost += row.cost
     root.calls += calls
     root.failed += failed
@@ -201,8 +205,8 @@ export function renderRollout(groups) {
     const total = (k) => roots.reduce((n, r) => n + r[k], 0)
     const rate = total('calls') ? `${((100 * total('failed')) / total('calls')).toFixed(1)}%` : 'n/a'
     out.push(
-      `  ${key}: ${roots.length} sessions, ${total('calls')} edits, ${rate} failed, ` +
-        `${Math.round(median(roots.map((r) => r.output)))} output tokens, $${median(roots.map((r) => r.cost)).toFixed(4)}`,
+      `  ${key}: ${roots.length} sessions, ${total('calls')} edits, ${rate} failed, ${total('loads')} skill loads, ` +
+        `${Math.round(median(roots.map((r) => r.input)))} input tokens, ${Math.round(median(roots.map((r) => r.output)))} output tokens, $${median(roots.map((r) => r.cost)).toFixed(4)}`,
     )
   }
   return out
