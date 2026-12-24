@@ -108,7 +108,7 @@ Inside one run, `--job-concurrency N` runs N jobs at once and splits `concurrent
 
 ```bash
 node harness/bench/harbor/public/run.mjs tb21-hard main --model litellm/muse-ember-1.1 --tasks ablation --slots 4 --run-id muse-038-short &
-node harness/bench/harbor/public/run.mjs tb21-hard main --model litellm/subq-savant-1.4-free --tasks ablation --slots 4 --run-id subq-038-short &
+node harness/bench/harbor/public/run.mjs tb21-hard main --model litellm/deepseek-flash --tasks ablation --slots 4 --run-id deepseek-038-short &
 ```
 
 ## Part of the tasks
