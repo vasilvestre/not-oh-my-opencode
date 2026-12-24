@@ -48,7 +48,11 @@ Each public task brings its own image. The harness arms mount the harness from t
 
 `/usr/local/sbin` is on root's `PATH` and empty in the task images, so the tools arrive without changing the task's environment. `check-images.sh` verifies this for every task, and that the tools run against each image's libc. Image mounts (`--mount type=image` with `image-subpath`) need a recent Docker Engine and Compose; `check-images.sh` fails early on a host without them.
 
-Every arm, `bare` included, also mounts `uv` and `uvx` 0.9.5 from `ghcr.io/astral-sh/uv`, so the tests find `uvx` even when its download fails. The agent sees them too. Harbor still installs Node and OpenCode in each trial, about two minutes. Do not mount those to save the time: Harbor would then skip its `apt-get install npm`, which also brings Python, gcc, make and git to images that lack them, and the tasks get harder.
+Every arm, `bare` included, also mounts `uv` and `uvx` 0.9.5 from `ghcr.io/astral-sh/uv`, so the tests find `uvx` even when its download fails. The agent sees them too.
+
+Harbor installs Node and OpenCode at the start of a trial: three minutes, 750 MB, and whatever package versions the mirrors serve that day. `ready-images.mjs` runs that same install once per task and keeps the image as `opencode-bench-ready/<task image>`; `ready-images.yaml` starts the trials from it, and Harbor skips its own install. `run.mjs` builds the missing ones, and records the image IDs in `run.json`. Each takes 2 to 3 GB.
+
+Do not mount Node and OpenCode instead: Harbor would then also skip its `apt-get install npm`, which brings Python, gcc, make and git to images that lack them, and the tasks get harder. A prepared image has them: on the ten short tasks its packages, files and environment were compared with a real Harbor install. Do not rebuild the images between two runs you want to compare.
 
 `litellm-hosts.yaml` gives each container two DNS servers, so one lost reply does not fail a download. The tests still download Python and their packages.
 
@@ -168,6 +172,7 @@ With 15 frozen tasks and 5 samples per arm, each arm has 75 trials. A pass-rate 
 | `board/` | Blood sources, `board.wasm`, and the pages' script and style |
 | `board.test.mjs` | Checks the tables and pages on synthetic records |
 | `live.mjs` | Local pages that follow the runs of this machine |
+| `ready-images.mjs`, `Dockerfile.ready`, `ready-images.yaml` | Task images with the agent already installed |
 | `live.test.mjs` | Checks the live pages on a synthetic run |
 | `lib.mjs` | Trial parsing and statistics |
 | `selftest.mjs` | Checks the tooling on synthetic trials |

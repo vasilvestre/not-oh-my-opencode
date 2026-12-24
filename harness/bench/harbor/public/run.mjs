@@ -22,6 +22,7 @@
 import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { readyImages } from './ready-images.mjs'
 
 const HERE = path.dirname(new URL(import.meta.url).pathname)
 const ROOT = path.resolve(HERE, '../../../..')
@@ -258,6 +259,12 @@ try {
       }
     }
   } else manifest.harness = current
+
+  const firstJob = JSON.parse(fs.readFileSync(path.join(HERE, 'jobs', `${suiteName}-${subset}-${plan[0].arm}.json`), 'utf8'))
+  const taskImages = await readyImages(spec, suiteName, manifest.taskSet?.tasks ?? firstJob.datasets[0].task_names.map((t) => t.replace(/^.*\//, '')))
+  const changed = Object.keys(manifest.taskImages ?? {}).filter((task) => manifest.taskImages[task] !== taskImages[task])
+  if (changed.length) throw new Error(`the image of ${changed.join(', ')} changed since this run started; start a new --run-id`)
+  manifest.taskImages = taskImages
 } catch (error) {
   console.error(`run.mjs: ${error.message}`)
   process.exit(2)
