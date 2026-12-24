@@ -235,7 +235,8 @@
       }
     ],
     "extra_docker_compose": [
-      "harness/bench/harbor/public/litellm-hosts.yaml"
+      "harness/bench/harbor/public/litellm-hosts.yaml",
+      "harness/bench/harbor/public/ready-images.yaml"
     ]
   }
 }

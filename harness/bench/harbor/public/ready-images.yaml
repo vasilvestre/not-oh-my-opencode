@@ -1,0 +1,5 @@
+# Starts each trial from the image ready-images.mjs built for its task.
+services:
+  main:
+    image: opencode-bench-ready/${PREBUILT_IMAGE_NAME}
+    pull_policy: never

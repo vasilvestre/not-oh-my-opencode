@@ -68,17 +68,20 @@ function readRun(root, name, lines) {
   const sum = (key) => jobs.reduce((t, j) => t + (j.result.stats[key] ?? 0), 0)
   // The manifest of the pull request bench has scenarios, and no end time.
   const { scenarios } = manifest
-  const perJob = manifest.taskSet?.tasks?.length ?? scenarios?.length ?? Math.max(0, ...jobs.map((j) => j.result.n_total_trials ?? 0))
+  // pearl writes no result per job: its trials are counted from their folders.
+  const trials = jobs.length ? [] : dirs(path.join(root, name)).filter((job) => /-s\d+$/.test(job)).flatMap((job) => dirs(path.join(root, name, job)).filter((t) => t.includes('__')).map((t) => path.join(root, name, job, t)))
+  const ended = trials.filter((dir) => fs.existsSync(path.join(dir, 'result.json'))).length
+  const perJob = manifest.taskSet?.tasks?.length ?? scenarios?.length ?? (Object.keys(manifest.taskImages ?? {}).length || Math.max(0, ...jobs.map((j) => j.result.n_total_trials ?? 0)))
   const alive = isAlive(name, lines)
-  const active = alive ? sum('n_running_trials') : 0
+  const active = alive ? sum('n_running_trials') + trials.length - ended : 0
   const plan = scenarios
     ? Array.from({ length: manifest.samples }, (_, i) => manifest.arms.map((arm) => ({ sample: i + 1, arm }))).flat()
     : (manifest.plan ?? [])
-  const done = sum('n_completed_trials')
+  const done = sum('n_completed_trials') + ended
   const total = plan.length * perJob
   const finishedAt = manifest.finishedAt ?? (scenarios && done >= total ? jobs.map((j) => j.result.finished_at ?? '').sort().at(-1) : null)
   // A resumed run keeps the finishedAt of its first pass, so a live process wins.
-  const state = alive ? (active || jobs.length ? 'running' : 'waiting') : finishedAt ? 'finished' : 'stopped'
+  const state = alive ? (active || jobs.length || trials.length ? 'running' : 'waiting') : finishedAt ? 'finished' : 'stopped'
   const end = alive ? Date.now() : Date.parse(finishedAt ?? '')
   return {
     name,
@@ -283,13 +286,14 @@ export async function render(pathname, { root: roots = JOBS, lines, prices = {} 
     const mine = shown.filter((t) => t.job === id)
     const missing = tasks.filter((task) => !mine.some((t) => t.task === task))
     shown.push(...missing.map((task) => ({ job: id, name: '', arm, task, sample: `s${sample}`, state: live ? 'to run' : 'not run' })))
-    const finished = readJson(path.join(root, name, id, 'result.json'))?.finished_at
+    const ended = mine.filter((t) => t.state !== 'running' && t.state !== 'stopped').length
+    const finished = readJson(path.join(root, name, id, 'result.json'))?.finished_at || ended === tasks.length
     const started = dirs(path.join(root, name)).includes(id)
     return {
       arm,
       sample: `s${sample}`,
       state: finished ? 'done' : live ? (started ? 'running' : 'to run') : started ? 'stopped' : 'not run',
-      done: mine.filter((t) => t.state !== 'running' && t.state !== 'stopped').length,
+      done: ended,
       total: tasks.length,
     }
   })

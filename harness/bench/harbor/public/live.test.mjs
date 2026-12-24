@@ -48,6 +48,16 @@ test('a run counts its trials, and only a live process makes it running', async 
   assert.equal((await listRuns(root, []))[0].active, 0)
 })
 
+test('a pearl run counts its trials from their folders', async (t) => {
+  const root = fixture(t)
+  const run = path.join(root, 'demo')
+  for (const job of ['bare-s1', 'harness-0.3.9-s1']) fs.rmSync(path.join(run, job, 'result.json'))
+  fs.mkdirSync(path.join(run, 'bare-s1', '.retries', 'task-a__X-1'), { recursive: true })
+  fs.mkdirSync(path.join(run, '.setup', 'bare', 'probe-1'), { recursive: true })
+  const [live] = await listRuns(root, ALIVE)
+  assert.deepEqual([live.state, live.done, live.total, live.active], ['running', 1, 4, 1])
+})
+
 test('the run page shows each trial, its state and its last step', async (t) => {
   const page = await render('/run/demo', { root: fixture(t), lines: ALIVE })
   assert.match(page, /href='\/run\/demo\/bare-s1\/task-a__X'>s1 <span class='badge better'>✓ pass/)
