@@ -89,6 +89,7 @@ pub struct Live {
     by_task: Vec<LiveTask> = []
     switches: Vec<LiveSwitch> = []
     records: Vec<Rec> = []
+    pr: Vec<PrRec> = []
     note: str = ""
 }
 
@@ -146,7 +147,7 @@ fn live_run(l: Live) -> str {
     let out = "<p class='lede'>${live_state(r.state)} ${esc(r.series)} · ${esc(r.model)} · OpenCode ${esc(r.opencode)} · started ${esc(r.started)} UTC · ${seconds(r.sec)}</p><p>${live_progress(r)} trials</p>"
     out.push("<p>Scored trials, all together: ${seconds(r.agent_sec)} of agent time · ${tokens(r.input)} tokens in · ${tokens(r.output)} out · cost ${money(r.cost)}</p>")
     if !r.priced { out.push(no_price(r.model)) }
-    if r.analysis { out.push("<p><a href='${run_href(r.name)}/analysis'>Analysis: scores with intervals, comparison of the arms, skills, fixed prompt</a></p>") }
+    if r.analysis { out.push("<p><a href='${run_href(r.name)}/analysis'>Analysis: scores with intervals and comparison of the arms</a></p>") }
     else { out.push("<p class='muted'>The analysis opens when the run ends.</p>") }
     let active = l.trials.filter { t => t.state == "running" }
     out.push("<h2>Running now</h2>")
@@ -210,6 +211,7 @@ fn live_analysis(l: Live) -> str {
     let r = l.runs[0].clone()
     let out = "<p><a href='${run_href(r.name)}'>Back to the run</a></p>"
     if !l.note.is_empty() { out.push("<p class='warn'>${esc(l.note)}</p>") }
+    if !l.pr.is_empty() { out.push(pr_run(l.pr[0])) }
     if l.records.is_empty() { return out }
     let rec = l.records[0].clone()
     if l.switches.is_empty() {

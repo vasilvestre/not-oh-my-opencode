@@ -74,6 +74,9 @@ alone, `--arms harness-skill,harness-awf --samples 10` makes 120. A stopped run 
 with the same `--run-id`, once the half-finished job is moved away. Run `build`
 again after each `build.sh`: the images copy the harness they were built on.
 
+`node harness/bench/harbor/public/live.mjs` follows the run on
+<http://127.0.0.1:8790/>, and shows its analysis when it ends.
+
 ## Publish a run
 
 Add `--record` to `report`. It appends the summary to `results/history.jsonl`,

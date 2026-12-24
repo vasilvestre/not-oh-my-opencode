@@ -78,6 +78,31 @@ test('the analysis waits for the end of the run and says when it stopped early',
   assert.match(page, /Score and cost per arm/)
 })
 
+// The pull request bench writes another manifest, in a folder of its own.
+function prFixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'live-test-pr-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const run = path.join(root, 'pr-demo')
+  write(path.join(run, 'run.json'), { runId: 'pr-demo', arms: ['harness-skill', 'harness-awf'], scenarios: ['squash-simple'], samples: 1, model: 'm', startedAt: '2026-12-23T10:00:00.000Z' })
+  for (const arm of ['harness-skill', 'harness-awf']) {
+    write(path.join(run, `${arm}-s1`, 'result.json'), { n_total_trials: 1, finished_at: '2026-12-23T10:05:00Z', stats: { n_completed_trials: 1, n_running_trials: 0 } })
+    write(path.join(run, `${arm}-s1`, 'squash-simple__X', 'result.json'), { task_name: 'x/squash-simple', finished_at: '2026-12-23T10:05:00Z', verifier_result: { rewards: { reward: 1 } } })
+  }
+  return root
+}
+
+test('a pull request run is listed beside the public ones, with its own analysis', async (t) => {
+  const root = [fixture(t), prFixture(t)]
+  const live = ['node harness/bench/harbor/pr-bench/bench.mjs run --arms harness-awf --run-id pr-demo']
+  assert.deepEqual((await listRuns(root, live)).map((r) => [r.name, r.state, r.done, r.total]), [['pr-demo', 'running', 2, 2], ['demo', 'stopped', 1, 4]])
+  const [run] = (await listRuns(root, [])).filter((r) => r.name === 'pr-demo')
+  assert.deepEqual([run.state, run.sec], ['finished', 300])
+  assert.match(await render('/run/pr-demo', { root, lines: live }), /<th scope='row'>squash-simple<\/th>/)
+  const page = await render('/run/pr-demo/analysis', { root, lines: [] })
+  assert.match(page, /Result of each variant/)
+  assert.match(page, /harness-awf against harness-skill/)
+})
+
 test('a trial page escapes what the agent printed, newest step first', async (t) => {
   const page = await render('/run/demo/harness-0.3.9-s1/task-a__Y', { root: fixture(t), lines: ALIVE })
   assert.doesNotMatch(page, /<script>alert|<dir>/)

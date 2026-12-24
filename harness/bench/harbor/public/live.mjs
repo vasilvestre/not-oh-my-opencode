@@ -6,8 +6,8 @@
 // --price gives a model's price in dollars per million tokens, once per model.
 // Without it the pages show no cost.
 //
-// It only reads: the job files under harness/bench/harbor/jobs/public, the
-// process list, and `docker exec … tail` for a trial whose output is still in
+// It only reads: the job files under harness/bench/harbor/jobs/public and
+// jobs/pr, the process list, and `docker exec … tail` for a trial whose output is still in
 // its container. It listens on 127.0.0.1 only, since a transcript can hold
 // anything an agent printed. Nothing here is published.
 
@@ -20,7 +20,10 @@ import { livePage } from './board.mjs'
 import { groupBy, mean, parsePrice, parseTrial, quantile, trialCost } from './lib.mjs'
 
 const HERE = path.dirname(new URL(import.meta.url).pathname)
-const JOBS = path.resolve(HERE, '../jobs/public')
+// The public suites and the pull request bench.
+// ponytail: two runs with one name open the public one; put the bench in the URL if that happens.
+const JOBS = ['../jobs/public', '../jobs/pr'].map((dir) => path.resolve(HERE, dir))
+const PR_BENCH = path.resolve(HERE, '../pr-bench/bench.mjs')
 const TAIL = 400_000
 const EVENTS = 80
 const exec = promisify(execFile)
@@ -53,7 +56,7 @@ async function processes() {
 }
 // Only the runner itself counts: a shell or a tmux session left open keeps the
 // same words in its own command line.
-const RUNNER = /^\S*node(\s+-\S+)*\s+\S*run\.mjs\s|^\S*python\S*\s+\S*harbor\s+run\s/
+const RUNNER = /^\S*node(\s+-\S+)*\s+\S*(run\.mjs|bench\.mjs\s+run)\s|^\S*python\S*\s+\S*harbor\s+run\s/
 const isAlive = (name, lines) => lines.some((line) => RUNNER.test(line) && line.split(/[\s/]+/).includes(name))
 
 function readRun(root, name, lines) {
@@ -63,22 +66,27 @@ function readRun(root, name, lines) {
     .map((job) => ({ job, result: readJson(path.join(root, name, job, 'result.json')) }))
     .filter((j) => j.result?.stats)
   const sum = (key) => jobs.reduce((t, j) => t + (j.result.stats[key] ?? 0), 0)
-  const perJob = manifest.taskSet?.tasks?.length ?? Math.max(0, ...jobs.map((j) => j.result.n_total_trials ?? 0))
+  // The manifest of the pull request bench has scenarios, and no end time.
+  const { scenarios } = manifest
+  const perJob = manifest.taskSet?.tasks?.length ?? scenarios?.length ?? Math.max(0, ...jobs.map((j) => j.result.n_total_trials ?? 0))
   const alive = isAlive(name, lines)
   const active = alive ? sum('n_running_trials') : 0
+  const done = sum('n_completed_trials')
+  const total = (scenarios ? manifest.arms.length * manifest.samples : (manifest.plan?.length ?? 0)) * perJob
+  const finishedAt = manifest.finishedAt ?? (scenarios && done >= total ? jobs.map((j) => j.result.finished_at ?? '').sort().at(-1) : null)
   // A resumed run keeps the finishedAt of its first pass, so a live process wins.
-  const state = alive ? (active || jobs.length ? 'running' : 'waiting') : manifest.finishedAt ? 'finished' : 'stopped'
-  const end = alive ? Date.now() : Date.parse(manifest.finishedAt ?? '')
+  const state = alive ? (active || jobs.length ? 'running' : 'waiting') : finishedAt ? 'finished' : 'stopped'
+  const end = alive ? Date.now() : Date.parse(finishedAt ?? '')
   return {
     name,
     state,
-    series: `${manifest.suite} / ${manifest.subset}${manifest.taskSet ? ` (${manifest.taskSet.name})` : ''}`,
+    series: scenarios ? 'pull requests' : `${manifest.suite} / ${manifest.subset}${manifest.taskSet ? ` (${manifest.taskSet.name})` : ''}`,
     model: manifest.model ?? '',
-    opencode: manifest.opencodeVersion ?? '',
+    opencode: manifest.opencodeVersion ?? '–',
     started: String(manifest.startedAt ?? '').slice(0, 16).replace('T', ' '),
     sec: Number.isFinite(end) ? secondsSince(Date.parse(manifest.startedAt), end) : null,
-    done: sum('n_completed_trials'),
-    total: (manifest.plan?.length ?? 0) * perJob,
+    done,
+    total,
     active,
     manifest,
   }
@@ -86,8 +94,9 @@ function readRun(root, name, lines) {
 
 export async function listRuns(root = JOBS, lines) {
   lines ??= await processes()
-  return dirs(root)
-    .map((name) => readRun(root, name, lines))
+  return [root]
+    .flat()
+    .flatMap((dir) => dirs(dir).map((name) => readRun(dir, name, lines)))
     .filter(Boolean)
     .sort((a, b) => (b.state === 'running') - (a.state === 'running') || (a.started < b.started ? 1 : -1))
 }
@@ -211,28 +220,33 @@ function analyse(root, run, price) {
   const key = JSON.stringify([root, run.name, run.done, price ?? null])
   if (!analyses.has(key)) {
     const priceArgs = price ? ['--price', Object.entries(price).map(([k, v]) => `${k}=${v}`).join(',')] : []
-    const tool = async (name) =>
-      JSON.parse((await exec(process.execPath, [path.join(HERE, name), path.join(root, run.name), '--json', ...priceArgs], { maxBuffer: 1 << 26 })).stdout)
-    const work = Promise.all([tool('report.mjs'), run.manifest.subset === 'factorial' ? tool('effects.mjs') : null])
+    const tool = async (...command) =>
+      JSON.parse((await exec(process.execPath, [...command, path.join(root, run.name), '--json', ...priceArgs], { maxBuffer: 1 << 26 })).stdout)
+    const work = run.manifest.scenarios
+      ? tool(PR_BENCH, 'report')
+      : Promise.all([tool(path.join(HERE, 'report.mjs')), run.manifest.subset === 'factorial' ? tool(path.join(HERE, 'effects.mjs')) : null])
     work.catch(() => analyses.delete(key))
     analyses.set(key, work)
   }
   return analyses.get(key)
 }
 async function analysisPage(root, run, price) {
-  const [record, effects] = await analyse(root, run, price)
-  const switches = Object.entries(effects?.results ?? {}).map(([name, r]) => ({ name, first_request: r.firstRequest, input: r.input, cost: r.cost, pass: r.pass }))
   const note = run.done < run.total ? `This run stopped early: ${run.done} of ${run.total} trials ended. The arms may not cover the same tasks.` : ''
+  const result = await analyse(root, run, price)
+  if (run.manifest.scenarios) return livePage({ view: 'analysis', runs: [run], pr: [{ arms: result.arms, paired: result.paired }], note })
+  const [record, effects] = result
+  const switches = Object.entries(effects?.results ?? {}).map(([name, r]) => ({ name, first_request: r.firstRequest, input: r.input, cost: r.cost, pass: r.pass }))
   return livePage({ view: 'analysis', runs: [run], records: [record], switches, note })
 }
 
 // The page for a path, or null. Names are matched against directory listings,
 // so a path can only name something that is there.
-export async function render(pathname, { root = JOBS, lines, prices = {} } = {}) {
+export async function render(pathname, { root: roots = JOBS, lines, prices = {} } = {}) {
   const parts = pathname.split('/').filter(Boolean)
-  if (!parts.length) return livePage({ view: 'runs', runs: await listRuns(root, lines) })
+  if (!parts.length) return livePage({ view: 'runs', runs: await listRuns(roots, lines) })
   const [kind, name, job, trialName] = parts
-  if (kind !== 'run' || !dirs(root).includes(name) || ![2, 3, 4].includes(parts.length)) return null
+  const root = [roots].flat().find((dir) => dirs(dir).includes(name))
+  if (kind !== 'run' || !root || ![2, 3, 4].includes(parts.length)) return null
   const run = readRun(root, name, lines ?? (await processes()))
   if (!run) return null
   if (parts.length === 3) return job === 'analysis' && run.state !== 'running' && run.state !== 'waiting' ? analysisPage(root, run, prices[run.model]) : null
@@ -256,7 +270,7 @@ export async function render(pathname, { root = JOBS, lines, prices = {} } = {})
       return { ...t, context, last: oneLine(list.at(-1)) }
     }),
   )
-  const tasks = [...new Set([...(run.manifest.taskSet?.tasks ?? []), ...trials.map((t) => t.task)])].sort()
+  const tasks = [...new Set([...(run.manifest.taskSet?.tasks ?? run.manifest.scenarios ?? []), ...trials.map((t) => t.task)])].sort()
   const scored = trials.filter((t) => SCORED.has(t.state))
   const sum = (key) => {
     const values = scored.map((t) => t[key]).filter(Number.isFinite)
