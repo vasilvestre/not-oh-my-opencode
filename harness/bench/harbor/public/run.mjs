@@ -1,10 +1,14 @@
-// Runs one subset of a public suite with every arm interleaved: each sample
-// runs all arms once, in a fresh shuffled order, so drift in the provider's
-// latency or the model's behaviour during the run spreads over the arms
-// instead of landing on one of them.
+// Runs one subset of a public suite with pearl (https://github.com/vasilvestre/pearl),
+// a runner that reads Harbor's job files and writes Harbor's result folders.
+// Its queue keeps the arms side by side, sample by sample, so drift in the
+// provider's latency or the model's behaviour spreads over the arms instead of
+// landing on one of them.
 //
 // Usage:
-//   node harness/bench/harbor/public/run.mjs <suite> <subset> [--samples N] [--arms a,b] [--seed S] [--run-id ID] [--model provider/model] [--tasks ablation|a,b,c] [--print]
+//   node harness/bench/harbor/public/run.mjs <suite> <subset> [--samples N] [--arms a,b] [--slots N] [--run-id ID] [--model provider/model] [--tasks ablation|a,b,c] [--print]
+//
+// --slots is the number of trials at the same time, concurrentTrials of
+// suites.json by default.
 //
 // --model runs the subset on another model than suites.json's, for example a
 // free one. The run gets its own copy of each job with that model, under
@@ -16,8 +20,8 @@
 // set is recorded, and reports file such a run as its own series.
 //
 // Every job lands in harness/bench/harbor/jobs/public/<run-id>/<arm>-s<N>.
-// --print lists the commands without running them. Run from the repository
-// root with OPENCODE_API_KEY set.
+// --print shows the pearl command without running it. PEARL names another
+// binary than the `pearl` on the PATH.
 
 import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -33,15 +37,7 @@ const flag = (name) => {
   const i = args.indexOf(name)
   return i >= 0 ? args[i + 1] : undefined
 }
-const jobConcurrencyFlag = flag('--job-concurrency')
-if (jobConcurrencyFlag !== undefined && !/^[1-9]\d*$/.test(jobConcurrencyFlag)) {
-  console.error('run.mjs: --job-concurrency must be a positive integer')
-  process.exit(2)
-}
-// --slots N: a pool of N places shared by every run started with --slots on
-// this machine. Each place runs one job, one trial at a time, so N trials run
-// at once in total, whichever runs they belong to, and a run that ends hands
-// its places to the others instead of leaving them empty.
+// Trials at the same time, every arm together.
 const slotsFlag = flag('--slots')
 if (slotsFlag !== undefined && !/^[1-9]\d*$/.test(slotsFlag)) {
   console.error('run.mjs: --slots must be a positive integer')
@@ -50,7 +46,7 @@ if (slotsFlag !== undefined && !/^[1-9]\d*$/.test(slotsFlag)) {
 const [suiteName, subset] = args.filter((a, i) => !a.startsWith('--') && !args[i - 1]?.startsWith('--'))
 const suite = spec.suites[suiteName]
 if (!suite || !['smoke', 'calibrate', 'main', 'ablation', 'factorial'].includes(subset)) {
-  console.error('usage: run.mjs <suite> <smoke|calibrate|main|ablation|factorial> [--samples N] [--arms a,b] [--seed S] [--run-id ID] [--model provider/model] [--tasks ablation|a,b,c] [--job-concurrency N | --slots N] [--print]')
+  console.error('usage: run.mjs <suite> <smoke|calibrate|main|ablation|factorial> [--samples N] [--arms a,b] [--slots N] [--run-id ID] [--model provider/model] [--tasks ablation|a,b,c] [--print]')
   process.exit(2)
 }
 
@@ -83,31 +79,10 @@ if (modelOverride && !/^[A-Za-z0-9][A-Za-z0-9._+-]*\/[A-Za-z0-9][A-Za-z0-9._:+/@
 const runId = flag('--run-id') ?? `${suiteName}-${subset}-${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}`
 const jobsDir = path.join('harness/bench/harbor/jobs/public', runId)
 
-// Small seeded PRNG (mulberry32) so a run's arm order can be replayed.
-let seed = Number(flag('--seed') ?? Date.now() % 2 ** 32) >>> 0
-const seedUsed = seed
-function random() {
-  seed = (seed + 0x6d2b79f5) >>> 0
-  let t = seed
-  t = Math.imul(t ^ (t >>> 15), t | 1)
-  t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-  return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32
-}
-function shuffled(list) {
-  const out = [...list]
-  for (let i = out.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(random() * (i + 1))
-    ;[out[i], out[j]] = [out[j], out[i]]
-  }
-  return out
-}
+const plan = []
+for (let s = 1; s <= samples; s += 1) for (const arm of arms) plan.push({ sample: s, arm })
 
-let plan = []
-for (let s = 1; s <= samples; s += 1) {
-  for (const arm of shuffled(arms)) plan.push({ sample: s, arm })
-}
-
-// Resuming a run (same --run-id) keeps its original order and settings.
+// Resuming a run (same --run-id) keeps its original settings.
 const previous = path.join(ROOT, jobsDir, 'run.json')
 let resumed = null
 if (fs.existsSync(previous)) {
@@ -116,19 +91,13 @@ if (fs.existsSync(previous)) {
     console.error(`run.mjs: ${jobsDir} holds ${resumed.suite}/${resumed.subset}, not ${suiteName}/${subset}`)
     process.exit(2)
   }
-  plan = resumed.plan
+  // pearl does not see the trials of an older run as done: it would run them again.
+  if (resumed.runner !== 'pearl') {
+    console.error(`run.mjs: ${jobsDir} was run by Harbor; start a new --run-id`)
+    process.exit(2)
+  }
 }
-
-const totalConcurrency = Math.max(1, Number(spec.concurrentTrials ?? 1))
-const requestedJobConcurrency = Math.min(
-  Number(jobConcurrencyFlag ?? resumed?.jobConcurrency ?? 1),
-  totalConcurrency,
-)
-const slots = slotsFlag ? Number(slotsFlag) : null
-const jobConcurrency = slots ?? Math.max(1, Math.floor(requestedJobConcurrency))
-const perJobConcurrency = slots
-  ? 1
-  : (resumed?.perJobConcurrency ?? Math.max(1, Math.floor(totalConcurrency / jobConcurrency)))
+const slots = Number(slotsFlag ?? resumed?.slots ?? spec.concurrentTrials ?? 4)
 
 // Which tasks this run keeps: every task of the job files, or part of them.
 const tasksFlag = flag('--tasks')
@@ -151,20 +120,16 @@ const manifest = resumed ?? {
   subset,
   arms,
   samples,
-  seed: seedUsed,
+  runner: 'pearl',
   model: modelOverride ?? spec.model,
   taskSet,
   opencodeVersion: spec.opencodeVersion,
   dataset: suite.dataset,
-  jobConcurrency,
-  perJobConcurrency,
   slots,
   startedAt: new Date().toISOString(),
   plan,
 }
 
-// The job file an arm runs: the generated one, or the run's own copy with
-// the run's model and tasks.
 if (resumed && modelOverride && modelOverride !== resumed.model) {
   console.error(`run.mjs: ${jobsDir} runs ${resumed.model}, not ${modelOverride}; start a new --run-id for another model`)
   process.exit(2)
@@ -175,10 +140,9 @@ if (resumed && tasksFlag && JSON.stringify(taskSet) !== JSON.stringify(resumed.t
 }
 const runModel = manifest.model
 const runTasks = manifest.taskSet ?? null
-const ownCopy = runModel !== spec.model || runTasks !== null
+// The run's own copy of an arm's job file, with the run's model and tasks.
 function configFor(arm) {
   const generated = `harness/bench/harbor/public/jobs/${suiteName}-${subset}-${arm}.json`
-  if (!ownCopy) return generated
   const job = JSON.parse(fs.readFileSync(path.join(ROOT, generated), 'utf8'))
   for (const agent of job.agents) agent.model_name = runModel
   if (runTasks) {
@@ -192,13 +156,21 @@ function configFor(arm) {
   return copy
 }
 
+const PEARL = process.env.PEARL || 'pearl'
+const pearlArgs = [
+  'run',
+  ...manifest.arms.map((arm) => path.join(jobsDir, 'configs', `${arm}.json`)),
+  '--name', runId, '--out', path.dirname(jobsDir), '--samples', String(manifest.samples), '--slots', String(slots),
+]
 if (args.includes('--print')) {
-  for (const step of plan) {
-    console.log(
-      `harness/bench/harbor/run-harbor.sh run -c ${ownCopy ? `${jobsDir}/configs/${step.arm}.json` : `harness/bench/harbor/public/jobs/${suiteName}-${subset}-${step.arm}.json`} -o ${jobsDir} --job-name ${step.arm}-s${step.sample} --n-concurrent ${perJobConcurrency}`,
-    )
-  }
+  console.log([PEARL, ...pearlArgs].join(' '))
   process.exit(0)
+}
+try {
+  manifest.pearl = execFileSync(PEARL, ['--version'], { encoding: 'utf8' }).trim()
+} catch {
+  console.error('run.mjs: pearl is not on the PATH; see https://github.com/vasilvestre/pearl#install, or set PEARL')
+  process.exit(2)
 }
 
 // Which harness each arm runs: the version is the arm name's suffix. Record
@@ -260,7 +232,7 @@ try {
     }
   } else manifest.harness = current
 
-  const firstJob = JSON.parse(fs.readFileSync(path.join(HERE, 'jobs', `${suiteName}-${subset}-${plan[0].arm}.json`), 'utf8'))
+  const firstJob = JSON.parse(fs.readFileSync(path.join(HERE, 'jobs', `${suiteName}-${subset}-${manifest.arms[0]}.json`), 'utf8'))
   const taskImages = await readyImages(spec, suiteName, manifest.taskSet?.tasks ?? firstJob.datasets[0].task_names.map((t) => t.replace(/^.*\//, '')))
   const changed = Object.keys(manifest.taskImages ?? {}).filter((task) => manifest.taskImages[task] !== taskImages[task])
   if (changed.length) throw new Error(`the image of ${changed.join(', ')} changed since this run started; start a new --run-id`)
@@ -272,10 +244,10 @@ try {
 
 fs.mkdirSync(path.join(ROOT, jobsDir), { recursive: true })
 fs.writeFileSync(path.join(ROOT, jobsDir, 'run.json'), `${JSON.stringify(manifest, null, 2)}\n`)
-console.log(`run ${runId}: ${plan.length} job(s), seed ${seedUsed}`)
-console.log(`Follow it: node harness/bench/harbor/public/live.mjs, then http://127.0.0.1:8790/run/${runId}`)
+console.log(`run ${runId}: ${manifest.plan.length} job(s), ${slots} trial(s) at a time, ${manifest.pearl}`)
+console.log(`Follow it: pearl view ${path.dirname(jobsDir)}, then http://127.0.0.1:8791/${runId}`)
 
-const missingJobs = [...new Set(plan.map((step) => step.arm))].filter(
+const missingJobs = manifest.arms.filter(
   (arm) => !fs.existsSync(path.join(HERE, 'jobs', `${suiteName}-${subset}-${arm}.json`)),
 )
 if (missingJobs.length) {
@@ -283,88 +255,20 @@ if (missingJobs.length) {
   process.exit(2)
 }
 
-// The shared pool: one lock file per place, holding the owner's pid. A file
-// whose process is gone is a place freed by a crash.
-const SLOTS_DIR = path.join(ROOT, 'harness/bench/harbor/jobs/public/.slots')
-const held = new Set()
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-function alive(pid) {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (error) {
-    return error.code === 'EPERM'
-  }
-}
-async function acquireSlot(jobName) {
-  fs.mkdirSync(SLOTS_DIR, { recursive: true })
-  for (;;) {
-    for (let i = 0; i < slots; i += 1) {
-      const file = path.join(SLOTS_DIR, `slot-${i}`)
-      try {
-        fs.writeFileSync(file, JSON.stringify({ pid: process.pid, runId, job: jobName, since: new Date().toISOString() }), { flag: 'wx' })
-        held.add(file)
-        return file
-      } catch (error) {
-        if (error.code !== 'EEXIST') throw error
-        let owner = null
-        try {
-          owner = JSON.parse(fs.readFileSync(file, 'utf8'))
-        } catch {}
-        if (owner && Number.isInteger(owner.pid) && !alive(owner.pid)) fs.rmSync(file, { force: true })
-      }
-    }
-    await sleep(5000)
-  }
-}
-function releaseSlot(file) {
-  if (!file) return
-  held.delete(file)
-  fs.rmSync(file, { force: true })
-}
-for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.on(signal, () => {
-    for (const file of held) fs.rmSync(file, { force: true })
-    process.exit(130)
+for (const arm of manifest.arms) configFor(arm)
+const child = spawn(PEARL, pearlArgs, { cwd: ROOT, stdio: 'inherit' })
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal))
+const code = await new Promise((resolve) => {
+  child.on('error', (error) => {
+    console.error(`run.mjs: ${error.message}`)
+    resolve(1)
   })
+  child.on('close', (status) => resolve(status ?? 1))
+})
+if (code !== 0) {
+  console.error(`run.mjs: pearl exited ${code}; the same command resumes the run`)
+  process.exit(code)
 }
-
-let next = 0
-async function worker() {
-  while (next < plan.length) {
-    const index = next
-    next += 1
-    const step = plan[index]
-    const jobName = `${step.arm}-s${step.sample}`
-    if (fs.existsSync(path.join(ROOT, jobsDir, jobName, 'result.json'))) {
-      console.log(`[${index + 1}/${plan.length}] ${jobName}: already done, skipping`)
-      continue
-    }
-    const slot = slots ? await acquireSlot(jobName) : null
-    console.log(`[${index + 1}/${plan.length}] ${jobName}${slot ? ` (${path.basename(slot)})` : ''}`)
-    await new Promise((resolve) => {
-      const child = spawn(
-        path.join(ROOT, 'harness/bench/harbor/run-harbor.sh'),
-        ['run', '-c', configFor(step.arm), '-o', jobsDir, '--job-name', jobName, '--n-concurrent', String(perJobConcurrency)],
-        { cwd: ROOT, stdio: 'inherit', env: process.env },
-      )
-      let settled = false
-      const done = (code) => {
-        if (settled) return
-        settled = true
-        releaseSlot(slot)
-        if (code !== 0) console.error(`run.mjs: ${jobName} exited ${code}; continuing`)
-        resolve()
-      }
-      child.on('error', (error) => {
-        console.error(`run.mjs: ${jobName} failed to start: ${error.message}; continuing`)
-        done(null)
-      })
-      child.on('close', (code) => done(code))
-    })
-  }
-}
-await Promise.all(Array.from({ length: Math.min(jobConcurrency, plan.length) }, () => worker()))
 
 manifest.finishedAt = new Date().toISOString()
 fs.writeFileSync(path.join(ROOT, jobsDir, 'run.json'), `${JSON.stringify(manifest, null, 2)}\n`)

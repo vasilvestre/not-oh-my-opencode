@@ -9,9 +9,15 @@ The local suites in `../suite/` use tasks written for this harness, and plain Op
 | `harness-no-plain-style-<version>` | The `harness` arm without plain-style, its largest fixed prompt cost |
 | `harness-no-hint-<version>` | The `harness` arm without shell-guard's system prompt hint |
 
-`harness` against `bare` measures the plugins and skills. `harness-no-plain-style` against `harness` (`report.mjs --baseline harness`) prices plain-style, and `harness-no-hint` against `harness` shows whether shell-guard's hint prevents refused shell reads. `run.mjs --arms` picks the arms of a run. All arms use the same model, the same pinned OpenCode version (Harbor installs it into the task container) and the same permissions. OpenCode's `websearch` and `webfetch` tools are denied in every arm: in a headless run their approval request cannot be answered and ends the run in an error, and a search could find published solutions. Shell access to the network stays as the task allows.
+`harness` against `bare` measures the plugins and skills. `harness-no-plain-style` against `harness` (`report.mjs --baseline harness`) prices plain-style, and `harness-no-hint` against `harness` shows whether shell-guard's hint prevents refused shell reads. `run.mjs --arms` picks the arms of a run. All arms use the same model, the same pinned OpenCode version (installed in the task's image) and the same permissions. OpenCode's `websearch` and `webfetch` tools are denied in every arm: in a headless run their approval request cannot be answered and ends the run in an error, and a search could find published solutions. Shell access to the network stays as the task allows.
 
 AWF stays off in every arm. It is a workflow runner, and no workflow of its packs fits these tasks. The [pull request bench](../pr-bench/README.md) measures it on work it has a workflow for. Records made before this change can still show a `harness-awf` arm, which forced each task through the `bench-task` workflow.
+
+## The runner
+
+[pearl](https://github.com/vasilvestre/pearl) runs the trials. It reads the Harbor job files in `jobs/` and writes Harbor's result folders, so the reports read its runs and older Harbor runs alike. Put it on your `PATH`, or set `PEARL` to the binary. `run.json` records its version.
+
+Harbor is still needed to download the tasks (`harbor download <task> --cache`), and to run the local suites and the pull request bench: their tasks are folders of this repository, which pearl does not run.
 
 ## Harness versions
 
@@ -50,9 +56,9 @@ Each public task brings its own image. The harness arms mount the harness from t
 
 Every arm, `bare` included, also mounts `uv` and `uvx` 0.9.5 from `ghcr.io/astral-sh/uv`, so the tests find `uvx` even when its download fails. The agent sees them too.
 
-Harbor installs Node and OpenCode at the start of a trial: three minutes, 750 MB, and whatever package versions the mirrors serve that day. `ready-images.mjs` runs that same install once per task and keeps the image as `opencode-bench-ready/<task image>`; `ready-images.yaml` starts the trials from it, and Harbor skips its own install. `run.mjs` builds the missing ones, and records the image IDs in `run.json`. Each takes 2 to 3 GB.
+Harbor installs Node and OpenCode at the start of a trial: three minutes, 750 MB, and whatever package versions the mirrors serve that day. `ready-images.mjs` runs that same install once per task and keeps the image as `opencode-bench-ready/<task image>`; `ready-images.yaml` starts the trials from it. pearl uses that image when it holds the right OpenCode, so its runs and the last Harbor runs start from the same images. `run.mjs` builds the missing ones, and records the image IDs in `run.json`. Each takes 2 to 3 GB.
 
-Do not mount Node and OpenCode instead: Harbor would then also skip its `apt-get install npm`, which brings Python, gcc, make and git to images that lack them, and the tasks get harder. A prepared image has them: on the ten short tasks its packages, files and environment were compared with a real Harbor install. Do not rebuild the images between two runs you want to compare.
+Do not mount Node and OpenCode instead: that also skips Harbor's `apt-get install npm`, which brings Python, gcc, make and git to images that lack them, and the tasks get harder. A prepared image has them: on the ten short tasks its packages, files and environment were compared with a real Harbor install. Do not rebuild the images between two runs you want to compare.
 
 `litellm-hosts.yaml` gives each container two DNS servers, so one lost reply does not fail a download. The tests still download Python and their packages.
 
@@ -64,11 +70,11 @@ Do not mount Node and OpenCode instead: Harbor would then also skip its `apt-get
 4. **Calibrate** on plain OpenCode, 3 samples per pool task: `node harness/bench/harbor/public/run.mjs tb21 calibrate`.
 5. **Freeze** the subset: `node harness/bench/harbor/public/calibrate.mjs tb21-hard harness/bench/harbor/jobs/public/<run-id> --write`. The default `cost` mode keeps every task except those whose median input exceeds `--max-input` (4M tokens), and prints the main run's token budget. `--mode headroom` keeps only the tasks plain OpenCode passes sometimes, the only ones that can show a pass-rate gain; it needs at least 8 of them. Commit `suites.json` and `jobs/`. After that, leave the frozen list alone: a new list cannot be compared with earlier records.
 6. **Measure** the frozen subset on `bare` and `harness`, `samples` per task and arm (3 on `tb21-hard`): `node harness/bench/harbor/public/run.mjs tb21-hard main`.
-   To follow a run, start `node harness/bench/harbor/public/live.mjs` and open <http://127.0.0.1:8790/>. It lists every run on this machine, shows the outcome of each trial so far and what each agent is doing, and refreshes every 5 seconds. It only reads, it listens on 127.0.0.1, and it is never published. Each run shows the peak context, agent time and tokens of every trial and task. Add `--price <model>:in=<usd>,cache=<usd>,out=<usd>`, once per model, to see the cost. A run in progress gets no verdict: half a run says nothing about an arm. When it ends, its analysis page shows what `report.mjs` computes, and `effects.mjs` for a factorial run.
+   To follow a run, start `pearl view harness/bench/harbor/jobs/public` and open <http://127.0.0.1:8791/>. It lists every run, Harbor's included, and shows each trial's outcome and transcript. It listens on 127.0.0.1 and is never published: a transcript shows whatever the agent printed. A run in progress gets no verdict: half a run says nothing about an arm. When it ends, `node harness/bench/harbor/public/live.mjs` serves its analysis at `http://127.0.0.1:8790/run/<run-id>/analysis`: it shows what `report.mjs` computes, and `effects.mjs` for a factorial run.
 6b. **Ablate** on the short frozen tasks listed under `ablation` in `suites.json`: `harness`, `harness-no-hint` and `harness-no-plain-style`, `ablationSamples` each: `node harness/bench/harbor/public/run.mjs tb21-hard ablation`, then `report.mjs … --baseline harness`. A fixed prompt difference shows with few trials on short tasks, so the ablation stays cheap.
 7. **Report**: `node harness/bench/harbor/public/report.mjs harness/bench/harbor/jobs/public/<run-id> --price in=<usd>,cache=<usd>,out=<usd> --record`. Commit `results/history.jsonl`, then `node harness/bench/harbor/public/leaderboard.mjs` shows every recorded run.
 
-Each sample runs every arm once, in a shuffled order, so a provider slowdown during the run spreads over the arms. A run stopped halfway resumes with the same `--run-id`: finished jobs are skipped and the order is kept. `--print` lists the Harbor commands without running them. By default jobs run one after another with `concurrentTrials` trials in flight. `--job-concurrency N` runs up to N jobs at once and splits `concurrentTrials` across them (for example, `4` gives 4 jobs × 3 trials for 12 total), so the total container budget stays fixed while per-job tails overlap.
+The queue goes sample by sample and task by task, with the arms side by side, so a provider slowdown spreads over the arms. `--slots N` sets the trials at the same time, `concurrentTrials` by default. A run stopped halfway resumes with the same `--run-id`: scored trials are kept, provider and infrastructure failures run again. A run Harbor started cannot be resumed. `--print` shows the pearl command without running it.
 
 ## What the public suites can prove
 
@@ -108,7 +114,7 @@ The pages and the `leaderboard.mjs` tables are written in [Blood](https://github
 
 ## Sharing the machine between runs
 
-Inside one run, `--job-concurrency N` runs N jobs at once and splits `concurrentTrials` between them. Two runs started side by side, say one model each, still add up. `--slots N` instead takes places from a pool of N shared by every run started with `--slots` on the machine: each place runs one job, one trial at a time, so N trials run in total whichever run they belong to, and a run that ends hands its places to the others. Lock files under `jobs/public/.slots/` hold the places; one whose process died is reclaimed, and the places are freed on exit or Ctrl-C.
+Each run has its own `--slots`, and two runs started side by side add up: give each its share of what the machine can hold.
 
 ```bash
 node harness/bench/harbor/public/run.mjs tb21-hard main --model litellm/muse-ember-1.1 --tasks ablation --slots 4 --run-id muse-038-short &
