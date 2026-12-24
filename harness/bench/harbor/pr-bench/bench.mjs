@@ -7,8 +7,8 @@
 //   node bench.mjs report RUN_DIR [--price in=USD,cache=USD,out=USD] [--json] [--record]
 //
 // Every arm gets the same image, model and request, which never names AWF or
-// a skill. They differ in what the agent finds: nothing, two skills, the
-// harness, or the harness with AWF.
+// a skill. They differ in what the agent finds: plain OpenCode or the harness,
+// each with or without two skills, and the harness with AWF.
 // --record appends the summary to results/history.jsonl, which the AWF page of
 // the site reads.
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -48,8 +48,13 @@ const ARMS = {
   // The steps of the two workflows as plain skills: the model runs them itself.
   'bare-skill': null,
   harness: { disabled: ['awf'] },
+  // Against harness-awf, only the runner of the steps differs.
+  'harness-skill': { disabled: ['awf'] },
   'harness-awf': { plugins: { awf: AWF } },
 }
+
+// Each arm is compared with the ones before it.
+const ORDER = Object.keys(ARMS)
 
 // ------------------------------------------------------------------- tasks
 
@@ -175,7 +180,7 @@ function jobFor(arm, scenarios, model, concurrency) {
       {
         name: 'opencode-v2',
         model_name: model,
-        ...(arm === 'bare-skill' ? { skills: [`./${REL}/skills`] } : {}),
+        ...(arm.endsWith('-skill') ? { skills: [`./${REL}/skills`] } : {}),
         kwargs: {
           skip_install: true,
           disable_web_search: true,
@@ -306,7 +311,7 @@ export function summarize(trials, price) {
     return L.mean(cvs)
   }
   const arms = {}
-  const byArm = [...L.groupBy(scored, (t) => t.arm)].sort(([a], [b]) => a.localeCompare(b))
+  const byArm = [...L.groupBy(scored, (t) => t.arm)].sort(([a], [b]) => ORDER.indexOf(a) - ORDER.indexOf(b))
   for (const [arm, list] of byArm) {
     arms[arm] = {
       ...of(list),
@@ -322,7 +327,7 @@ export function summarize(trials, price) {
       falseDone: list.filter((t) => t.workflowDone && !t.pass).length,
     }
   }
-  const names = Object.keys(arms).sort()
+  const names = Object.keys(arms)
   const paired = {}
   for (let i = 0; i < names.length; i += 1) {
     for (let j = i + 1; j < names.length; j += 1) {
@@ -332,6 +337,7 @@ export function summarize(trials, price) {
         pass: pair(L.passDelta),
         tokens: pair(L.tokenRatio('input')),
         tokensPerPass: pair(L.tokensPerPassRatio),
+        timePerPass: pair(L.perPassRatio((t) => t.agentSec ?? 0)),
         ...(price ? { costPerPass: pair(L.perPassRatio(cost)) } : {}),
       }
     }
@@ -364,6 +370,7 @@ export function render(summary, manifest = {}) {
       `| Score | ${range(p.pass, 100, 1, ' pt')} |`,
       `| Input tokens | ${range(p.tokens)}× |`,
       `| Tokens per solve | ${range(p.tokensPerPass)}× |`,
+      `| Time per solve | ${range(p.timePerPass)}× |`,
       ...(p.costPerPass ? [`| Cost per solve | ${range(p.costPerPass)}× |`] : []), '',
     )
   }
@@ -371,8 +378,9 @@ export function render(summary, manifest = {}) {
   out.push('## Per scenario', '', `| Scenario | ${arms.map(([arm]) => arm).join(' | ')} | Skill loaded | AWF chosen | Workflow done |`, `| --- | ${arms.map(() => '---:').join(' | ')} | ---: | ---: | ---: |`)
   for (const name of scenarios) {
     const awf = summary.arms['harness-awf']?.scenarios[name]
-    const skill = summary.arms['bare-skill']?.scenarios[name]
-    out.push(`| ${name} | ${arms.map(([, a]) => (a.scenarios[name] ? `${a.scenarios[name].passes}/${a.scenarios[name].trials} · ${k(a.scenarios[name].tokensMedian)} · ${Math.round(a.scenarios[name].secondsMedian)} s` : '–')).join(' | ')} | ${skill ? `${skill.routed}/${skill.trials}` : '–'} | ${awf ? `${awf.routed}/${awf.trials}` : '–'} | ${awf ? `${awf.workflowDone}/${awf.trials}` : '–'} |`)
+    const skills = ['bare-skill', 'harness-skill'].map((arm) => summary.arms[arm]?.scenarios[name]).filter(Boolean)
+    const sum = (key) => skills.reduce((n, s) => n + s[key], 0)
+    out.push(`| ${name} | ${arms.map(([, a]) => (a.scenarios[name] ? `${a.scenarios[name].passes}/${a.scenarios[name].trials} · ${k(a.scenarios[name].tokensMedian)} · ${Math.round(a.scenarios[name].secondsMedian)} s` : '–')).join(' | ')} | ${skills.length ? `${sum('routed')}/${sum('trials')}` : '–'} | ${awf ? `${awf.routed}/${awf.trials}` : '–'} | ${awf ? `${awf.workflowDone}/${awf.trials}` : '–'} |`)
   }
   const awf = summary.arms['harness-awf']
   if (awf) {
@@ -401,7 +409,7 @@ export function recordOf(summary, manifest, trials, price) {
       ...pick(a, [...cell, 'passCI', 'tokensMean', 'requestsMedian', 'cost', 'tokenSpread', 'timeSpread', 'dropped', 'timeouts', 'falseDone']),
       scenarios: Object.fromEntries(Object.entries(a.scenarios).map(([name, s]) => [name, pick(s, cell)])),
     }])),
-    paired: Object.fromEntries(Object.entries(summary.paired).map(([label, p]) => [label, pick(p, ['pass', 'tokensPerPass', 'costPerPass'])])),
+    paired: Object.fromEntries(Object.entries(summary.paired).map(([label, p]) => [label, pick(p, ['pass', 'tokensPerPass', 'timePerPass', 'costPerPass'])])),
   }
 }
 

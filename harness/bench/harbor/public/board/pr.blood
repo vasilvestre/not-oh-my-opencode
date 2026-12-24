@@ -37,6 +37,7 @@ pub struct PrArm {
 pub struct PrPair {
     pass: Option<Est> = .None
     tokens_per_pass: Option<Est> = .None
+    time_per_pass: Option<Est> = .None
     cost_per_pass: Option<Est> = .None
 }
 
@@ -58,24 +59,26 @@ pub struct PrRec {
     paired: Map<str, PrPair> = Map.new()
 }
 
-const PR_ARMS: [(str, str); 4] = [
+const PR_ARMS: [(str, str); 5] = [
     ("bare", "OpenCode alone: no plugin, no skill."),
     ("bare-skill", "OpenCode with two skills, <code>squash-pr</code> and <code>rebase-pr</code>. They give the steps of the AWF workflows, and the model runs them itself."),
     ("harness", "Every harness plugin and skill, AWF off."),
+    ("harness-skill", "The same harness with the two skills, AWF off."),
     ("harness-awf", "The same harness with AWF. The agent can start the <code>squash-pr</code> or <code>rebase-pr</code> workflow, where shell steps do the work and a model only resolves conflicts."),
 ]
 
 /// The questions, in the order a reader asks them. Each names the pair that answers it.
-const PR_ASKS: [(str, str); 5] = [
-    ("harness-awf against bare-skill", "Same steps: does it help that AWF runs them? The harness is on one side only, so it counts too."),
+const PR_ASKS: [(str, str); 6] = [
+    ("harness-awf against harness-skill", "Does AWF add anything beyond a skill? Same harness, same steps: only what runs them differs."),
     ("harness-awf against harness", "What does AWF add to the harness?"),
     ("harness-awf against bare", "What do the harness and AWF add together?"),
-    ("bare-skill against bare", "Is a written procedure enough?"),
+    ("harness-skill against harness", "What does a written procedure add to the harness?"),
+    ("bare-skill against bare", "What does a written procedure add to plain OpenCode?"),
     ("harness against bare", "What does the harness add without AWF?"),
 ]
 
 pub fn pr_page(recs: Vec<PrRec>) -> str {
-    let out = "<p class='lede'>Does AWF help on the work it has a workflow for? Every variant gets the same image, model and plain request, such as “Squash the commits of pull request #12”. The request never names AWF or a skill. A trial passes when the pushed branch is right.</p><h2>The variants</h2><dl>"
+    let out = "<p class='lede'>Does AWF add anything beyond a skill with the same steps: a better score, fewer tokens, less time? Every variant gets the same image, model and plain request, such as “Squash the commits of pull request #12”. The request never names AWF or a skill. A trial passes when the pushed branch is right.</p><h2>The variants</h2><dl>"
     for a in PR_ARMS { out.push("<dt>${a.0}</dt><dd>${a.1}</dd>") }
     out.push("</dl>")
     if recs.is_empty() {
@@ -103,7 +106,7 @@ fn pr_order(r: PrRec) -> Vec<str> {
     names
 }
 
-fn pr_run(r: PrRec) -> str { "${pr_arms(r)}${pr_pairs(r)}${pr_cases(r)}" }
+fn pr_run(r: PrRec) -> str { "${pr_pairs(r)}${pr_arms(r)}${pr_cases(r)}" }
 
 fn top(list: Vec<Option<f64>>) -> f64 {
     let most = 0.0
@@ -141,7 +144,7 @@ fn pr_arms(r: PrRec) -> str {
         let title = "${of(a.passes, a.trials)}, 95% interval ${pct(low)} to ${pct(high)}"
         out.push("<tr><th scope='row'>${esc(names[i])}</th><td class='score'><b>${of(a.passes, a.trials)}</b> <span class='muted'>${pct(low)}–${pct(high)}</span>${strip(.Some(Est { point: score, low, high }), whole, .None, .None, "s-score", title)}</td>")
         out.push("${bar(tokens(a.tokens_mean), a.tokens_mean, top(spent))}${bar(seconds(a.seconds_median), a.seconds_median, top(took))}")
-        let chose = if names[i] == "bare-skill" || names[i] == "harness-awf" { of(a.routed, a.trials) } else { DASH.clone() }
+        let chose = if names[i] == "bare-skill" || names[i] == "harness-skill" || names[i] == "harness-awf" { of(a.routed, a.trials) } else { DASH.clone() }
         out.push("<td class='n'>${num(a.requests_median, 1)}</td><td class='n'>${money(a.cost)}</td><td class='n'>${pct(a.token_spread)}</td><td class='n'>$chose</td><td class='n'>${count(a.dropped)}</td></tr>")
     }
     out.push("</tbody></table></div>")
@@ -172,11 +175,11 @@ fn pr_pairs(r: PrRec) -> str {
     for q in PR_ASKS {
         if r.paired.get_cloned(q.0) is .Some(p) {
             let ok = pr_enough(r, q.0)
-            body.push("<tr><th scope='row'>${q.0}<br><span class='muted'>${q.1}</span></th>${effect_cell(points(p.pass), effect(p.pass, 0.0, true, ok))}${effect_cell(ratio(p.tokens_per_pass), effect(p.tokens_per_pass, 1.0, false, ok))}${effect_cell(ratio(p.cost_per_pass), effect(p.cost_per_pass, 1.0, false, ok))}</tr>")
+            body.push("<tr><th scope='row'>${q.0}<br><span class='muted'>${q.1}</span></th>${effect_cell(points(p.pass), effect(p.pass, 0.0, true, ok))}${effect_cell(ratio(p.tokens_per_pass), effect(p.tokens_per_pass, 1.0, false, ok))}${effect_cell(ratio(p.time_per_pass), effect(p.time_per_pass, 1.0, false, ok))}${effect_cell(ratio(p.cost_per_pass), effect(p.cost_per_pass, 1.0, false, ok))}</tr>")
         }
     }
     if body.is_empty() { return "" }
-    "<h3>What the comparisons say</h3><div class='scroll' tabindex='0' role='region' aria-label='Comparisons'><table class='asks'><thead><tr><th scope='col'>Comparison</th><th scope='col'>Score (95% CI)</th><th scope='col'>Tokens per solve</th><th scope='col'>Cost per solve</th></tr></thead><tbody>$body</tbody></table></div>"
+    "<h3>What the comparisons say</h3><div class='scroll' tabindex='0' role='region' aria-label='Comparisons'><table class='asks'><thead><tr><th scope='col'>Comparison</th><th scope='col'>Score (95% CI)</th><th scope='col'>Tokens per solve</th><th scope='col'>Time per solve</th><th scope='col'>Cost per solve</th></tr></thead><tbody>$body</tbody></table></div>"
 }
 
 fn pr_cases(r: PrRec) -> str {

@@ -184,8 +184,8 @@ const prArm = (over = {}, cell = {}) => ({
 })
 const prRecord = (over = {}) => ({
   recordedAt: '2026-12-24T10:00:00.000Z', startedAt: '2026-12-23T10:00:00.000Z', runId: 'pr-9', model: 'litellm/m', opencodeVersion: '2.6.3', harness: { version: '0.3.9', commit: 'f00d' }, price: null,
-  arms: { 'harness-awf': prArm({ routed: 10 }), bare: prArm(), 'bare-skill': prArm({ routed: 8 }) },
-  paired: { 'harness-awf against bare-skill': { pass: est(0.1, -0.1, 0.3, 2), tokensPerPass: est(0.5, 0.4, 0.6, 2), costPerPass: null } },
+  arms: { 'harness-awf': prArm({ routed: 10 }), bare: prArm(), 'harness-skill': prArm({ routed: 8 }) },
+  paired: { 'harness-awf against harness-skill': { pass: est(0.1, -0.1, 0.3, 2), tokensPerPass: est(0.5, 0.4, 0.6, 2), timePerPass: est(1.5, 1.2, 1.9, 2), costPerPass: null } },
   ...over,
 })
 const awfPage = (...records) => sitePages([], records)['awf.html']
@@ -193,15 +193,16 @@ const awfPage = (...records) => sitePages([], records)['awf.html']
 test('the AWF page orders the variants, and shows a missing price as a dash', () => {
   const page = awfPage(prRecord())
   const table = page.slice(page.indexOf('Result of each variant'))
-  assert.ok(table.indexOf('>bare<') < table.indexOf('>bare-skill<') && table.indexOf('>bare-skill<') < table.indexOf('>harness-awf<'))
+  assert.ok(table.indexOf('>bare<') < table.indexOf('>harness-skill<') && table.indexOf('>harness-skill<') < table.indexOf('>harness-awf<'))
   assert.match(page, /8\/10/)
   assert.match(page, /0\.50× \(0\.40–0\.60\) <span class='badge better'/)
+  assert.match(page, /1\.50× \(1\.20–1\.90\) <span class='badge worse'/)
   assert.doesNotMatch(page, /\$0|null|NaN|undefined|No run recorded/)
 })
 
 test('the AWF page calls no winner on fewer than three trials a case', () => {
   const thin = prArm({}, { trials: 1, passes: 1 })
-  const page = awfPage(prRecord({ arms: { 'harness-awf': thin, 'bare-skill': thin } }))
+  const page = awfPage(prRecord({ arms: { 'harness-awf': thin, 'harness-skill': thin } }))
   assert.doesNotMatch(page, /badge better|badge worse/)
   assert.match(page, /badge thin/)
 })
