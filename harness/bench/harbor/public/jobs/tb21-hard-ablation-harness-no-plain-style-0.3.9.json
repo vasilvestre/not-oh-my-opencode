@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "job_name": "tb21-hard-factorial-factorial-0.3.3-c05",
+  "job_name": "tb21-hard-ablation-harness-no-plain-style-0.3.9",
   "jobs_dir": "harness/bench/harbor/jobs/public",
   "n_samples": 1,
   "n_concurrent_trials": 12,
@@ -11,7 +11,10 @@
   "agents": [
     {
       "name": "opencode-v2",
-      "model_name": "litellm/deepseek-flash",
+      "model_name": "litellm/muse-ember-1.1",
+      "skills": [
+        "./harness/bench/harbor/.skills/0.3.9"
+      ],
       "kwargs": {
         "version": "2.6.3",
         "disable_web_search": true,
@@ -72,18 +75,8 @@
                 "log": "/logs/agent/harness-metrics.jsonl",
                 "disabled": [
                   "awf",
-                  "plain-style",
-                  "agents"
-                ],
-                "instructions": [
-                  "workspace-hygiene"
-                ],
-                "skills": true,
-                "plugins": {
-                  "shell-guard": {
-                    "hint": true
-                  }
-                }
+                  "plain-style"
+                ]
               }
             }
           ],
@@ -124,7 +117,7 @@
                 },
                 "muse-ember-1.1": {
                   "name": "muse-ember-1.1 (OpenKodo via LiteLLM)",
-                  "modelID": "openkodo/muse-ember-1.1",
+                  "modelID": "muse-ember-1.1",
                   "capabilities": {
                     "tools": true,
                     "temperature": true,
@@ -148,24 +141,6 @@
                     "context": 1048576,
                     "output": 524288
                   }
-                },
-                "subq-savant-1.4-free": {
-                  "name": "subq-savant-1.4-free (OpenCode Go free via LiteLLM)",
-                  "modelID": "opencode_go/subq-savant-1.4-free",
-                  "capabilities": {
-                    "tools": true,
-                    "temperature": true,
-                    "input": [
-                      "text"
-                    ],
-                    "output": [
-                      "text"
-                    ]
-                  },
-                  "limit": {
-                    "context": 200000,
-                    "output": 65536
-                  }
                 }
               }
             }
@@ -174,8 +149,7 @@
       },
       "env": {
         "LITELLM_API_KEY": "${LITELLM_API_KEY}",
-        "BENCH_ARM": "factorial-0.3.3-c05",
-        "BENCH_FACTORS": "{\"plain\":false,\"hygiene\":true,\"routing\":false,\"measuring\":false,\"hint\":true,\"skills\":true,\"agents\":false}"
+        "BENCH_ARM": "harness-no-plain-style-0.3.9"
       }
     }
   ],
@@ -219,7 +193,7 @@
       },
       {
         "type": "image",
-        "source": "opencode-harness-bench:0.3.3",
+        "source": "opencode-harness-bench:0.3.9",
         "target": "/opt/opencode-harness",
         "read_only": true,
         "image": {
@@ -228,7 +202,7 @@
       },
       {
         "type": "image",
-        "source": "opencode-harness-bench:0.3.3",
+        "source": "opencode-harness-bench:0.3.9",
         "target": "/opt/awf",
         "read_only": true,
         "image": {
@@ -237,7 +211,7 @@
       },
       {
         "type": "image",
-        "source": "opencode-harness-bench:0.3.3",
+        "source": "opencode-harness-bench:0.3.9",
         "target": "/opt/opencode-dots",
         "read_only": true,
         "image": {
@@ -246,7 +220,7 @@
       },
       {
         "type": "image",
-        "source": "opencode-harness-bench:0.3.3",
+        "source": "opencode-harness-bench:0.3.9",
         "target": "/usr/local/sbin",
         "read_only": true,
         "image": {

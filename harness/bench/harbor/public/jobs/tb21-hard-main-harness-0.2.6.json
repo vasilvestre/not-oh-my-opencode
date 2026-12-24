@@ -11,7 +11,7 @@
   "agents": [
     {
       "name": "opencode-v2",
-      "model_name": "litellm/deepseek-flash",
+      "model_name": "litellm/muse-ember-1.1",
       "skills": [
         "./harness/bench/harbor/.skills/0.2.6"
       ],
@@ -116,7 +116,7 @@
                 },
                 "muse-ember-1.1": {
                   "name": "muse-ember-1.1 (OpenKodo via LiteLLM)",
-                  "modelID": "openkodo/muse-ember-1.1",
+                  "modelID": "muse-ember-1.1",
                   "capabilities": {
                     "tools": true,
                     "temperature": true,
@@ -139,24 +139,6 @@
                   "limit": {
                     "context": 1048576,
                     "output": 524288
-                  }
-                },
-                "subq-savant-1.4-free": {
-                  "name": "subq-savant-1.4-free (OpenCode Go free via LiteLLM)",
-                  "modelID": "opencode_go/subq-savant-1.4-free",
-                  "capabilities": {
-                    "tools": true,
-                    "temperature": true,
-                    "input": [
-                      "text"
-                    ],
-                    "output": [
-                      "text"
-                    ]
-                  },
-                  "limit": {
-                    "context": 200000,
-                    "output": 65536
                   }
                 }
               }
