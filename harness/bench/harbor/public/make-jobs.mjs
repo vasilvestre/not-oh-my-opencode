@@ -56,31 +56,15 @@ const PERMISSIONS = ['read', 'glob', 'grep', 'list', 'edit', 'write', 'shell', '
   effect: 'allow',
 }))
 
-// Harbor installs OpenCode for root under this prefix when skip_install is off.
-const OPENCODE_BIN = '/root/.harbor/agents/opencode-v2/node_modules/.bin/opencode'
-
-function awfRoute(model) {
-  return [
-    '## Route the task through the bench-task workflow',
-    '',
-    'This run measures the `bench-task` workflow. If you have the `awf_run` tool, use it for the task above:',
-    '',
-    '1. Write the task text above, verbatim and complete, to `/tmp/bench-task.md`.',
-    `2. Call \`awf_run\` with \`{"workflow": "bench-task", "inputs": {"dir": "<the task's working directory, /app when the task names none>", "task_file": "/tmp/bench-task.md", "model": "${model}"}, "wait": true}\`. The call blocks until the workflow ends. Do not call \`awf_follow\` in a loop and do not end your turn while it runs.`,
-    '3. When it returns, read `/logs/agent/awf-state/bench-task/review.md` if it exists. If the workflow failed, or the review still lists unmet requirements, finish the task yourself and check it.',
-    '',
-    'If `awf_run` is not available, do the task directly.',
-  ].join('\n')
-}
-
 // Arm kinds. Every kind but `bare` runs one harness version: it mounts that
 // version's bench image and injects that version's skills, copied from the
 // image by snapshot-skills.sh. The arm name carries the version, for example
 // `harness-0.2.6`, so reports and the leaderboard say which harness ran.
 const ARMS = {
   // Plain OpenCode: no plugin, no skill, no harness mount.
-  bare: () => ({ plugins: [], mounts: null, skills: [], extra: [] }),
-  // Every harness plugin and skill except AWF.
+  bare: () => ({ plugins: [], mounts: null, skills: [] }),
+  // Every harness plugin and skill except AWF: no AWF workflow fits these
+  // tasks. ../pr-bench/ measures AWF on the pull request work it has one for.
   harness: (v) => ({
     plugins: [
       {
@@ -90,7 +74,6 @@ const ARMS = {
     ],
     mounts: bundleMounts(imageFor(v)),
     skills: [skillsFor(v)],
-    extra: [],
   }),
   // The harness arm without plain-style, the largest fixed prompt cost
   // (about 2.2k tokens per request on the local overhead task). Paired with
@@ -104,7 +87,6 @@ const ARMS = {
     ],
     mounts: bundleMounts(imageFor(v)),
     skills: [skillsFor(v)],
-    extra: [],
   }),
   // The harness arm without shell-guard's system prompt hint. Paired with
   // `harness`, it shows whether the hint prevents refused shell reads (the
@@ -122,31 +104,6 @@ const ARMS = {
     ],
     mounts: bundleMounts(imageFor(v)),
     skills: [skillsFor(v)],
-    extra: [],
-  }),
-  // The full harness, with the task routed through bench-task.
-  'harness-awf': (v) => ({
-    plugins: [
-      {
-        package: '/opt/opencode-harness',
-        options: {
-          log: '/logs/agent/harness-metrics.jsonl',
-          plugins: {
-            awf: {
-              awfBin: '/usr/local/sbin/awf',
-              opencodeBin: OPENCODE_BIN,
-              packsDir: '/opt/awf/workflow-packs',
-              dotsHome: '/opt/opencode-dots',
-              workflowsDir: '/opt/opencode-dots/workflows',
-              stateDir: '/logs/agent/awf-state',
-            },
-          },
-        },
-      },
-    ],
-    mounts: bundleMounts(imageFor(v)),
-    skills: [skillsFor(v)],
-    extra: [awfRoute(spec.model)],
   }),
 }
 
@@ -213,7 +170,6 @@ function jobFor(suiteName, suite, subset, arm, parts, tasks, env) {
   const environment = { mounts: [...UV_MOUNTS, ...(parts.mounts ?? [])] }
   if (spec.extraDockerCompose?.length) environment.extra_docker_compose = spec.extraDockerCompose
   config.environment = environment
-  if (parts.extra.length) config.extra_instructions = parts.extra
   return config
 }
 
@@ -273,7 +229,6 @@ function factorialParts(version, levels) {
       ],
       mounts: bundleMounts(imageFor(version)),
       skills: [],
-      extra: [],
     },
   }
 }
@@ -305,9 +260,9 @@ for (const [suiteName, suite] of Object.entries(spec.suites)) {
     ['smoke', suite.smoke, Object.keys(ARMS).map((kind) => [kind, latest])],
     // Calibration measures headroom on plain OpenCode only.
     ['calibrate', suite.pool, [['bare', null]]],
-    // The verdict: plain OpenCode, then the harness and the harness with AWF
-    // for every version listed, so versions compare inside one run.
-    ['main', suite.frozen, [['bare', null], ...versions.flatMap((v) => [['harness', v], ['harness-awf', v]])]],
+    // The verdict: plain OpenCode, then the harness for every version listed,
+    // so versions compare inside one run.
+    ['main', suite.frozen, [['bare', null], ...versions.map((v) => ['harness', v])]],
     // One component removed at a time on the newest version, on short frozen
     // tasks where a fixed prompt difference shows with few trials.
     [

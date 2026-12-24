@@ -7,16 +7,25 @@ branch and push it". The request never names AWF, a workflow or a skill.
 | Arm | What the agent has |
 | --- | --- |
 | `bare` | OpenCode alone: no harness plugin, no agents, no instructions, no skills |
+| `bare-skill` | OpenCode and the two skills of `skills/`: the steps of the workflows, run by the model |
 | `harness` | Every harness plugin and skill, the AWF plugin off |
-| `harness-awf` | The same, plus the AWF plugin, its generated skills and `awf_run` |
+| `harness-skill` | The same, plus the two skills of `skills/` |
+| `harness-awf` | The `harness` arm, plus the AWF plugin, its generated skills and `awf_run` |
 
 The image, the model and the request are the same in every arm. In
 `harness-awf` the agent must choose the workflow by itself, so the bench
 measures the skill descriptions and the workflow together. `bare` against
 `harness` measures what the harness adds without AWF.
 
-This is not what the public suites measure. There, an instruction forces the
-`bench-task` workflow, which only adds a review to an open task.
+The main question is `harness-awf` against `harness-skill`: does AWF add
+anything beyond a skill, in score, tokens and time? Only what runs the steps
+differs. The skills carry the AWF skill descriptions without the name AWF, and
+the same main steps and checks as the workflows. `bare-skill` against `bare`
+shows what the written steps add on their own.
+When a workflow changes, change its skill in `skills/` too.
+
+This is the only bench that measures AWF on real requests. The public suites
+keep it off: none of their tasks has a matching workflow.
 
 ## Scenarios
 
@@ -60,12 +69,21 @@ node $B run --samples 5 --run-id pr-1
 node $B report harness/bench/harbor/jobs/pr/pr-1 --price in=<usd>,cache=<usd>,out=<usd>
 ```
 
-Five samples make 90 trials: six scenarios, three arms. A stopped run goes on
+Five samples make 150 trials: six scenarios, five arms. For the main question
+alone, `--arms harness-skill,harness-awf --samples 10` makes 120. A stopped run goes on
 with the same `--run-id`, once the half-finished job is moved away. Run `build`
 again after each `build.sh`: the images copy the harness they were built on.
 
+## Publish a run
+
+Add `--record` to `report`. It appends the summary to `results/history.jsonl`,
+and `node site/build.mjs` shows it on the AWF page, `site/dist/bench/awf.html`.
+Commit the history file to publish it. The record keeps a fixed list of
+fields: no path, no URL, no log.
+
 ## Read the report
 
+- **Skill loaded**: how often the agent loaded one of the two skills.
 - **AWF chosen**: how often the agent picked a workflow without being told.
 - **Workflow done**: the workflow ended well, with no failed model step.
 - **Warning**: the workflow ended well and the pushed state is still wrong.

@@ -38,9 +38,11 @@ const rowsOf = (files) => JSON.parse(files['rows.json'])
 
 test('an empty history gives an empty state with the command to run', () => {
   const files = sitePages([])
-  assert.deepEqual(Object.keys(files).sort(), ['evolution.html', 'index.html', 'method.html'])
+  assert.deepEqual(Object.keys(files).sort(), ['awf.html', 'evolution.html', 'index.html', 'method.html'])
   assert.match(files['index.html'], /No run recorded yet/)
   assert.match(files['index.html'], /report\.mjs .* --record/)
+  assert.match(files['awf.html'], /No run recorded yet/)
+  assert.match(files['awf.html'], /bench\.mjs report .* --record/)
 })
 
 test('a record without prices shows dashes, never zero', () => {
@@ -175,10 +177,56 @@ test('a line joins one series only, and versions sort by number', () => {
   assert.ok(page.indexOf('>0.3.9</text>') < page.indexOf('>0.3.10</text>'))
 })
 
+const prCell = (over = {}) => ({ trials: 5, passes: 5, tokensMedian: 50000, secondsMedian: 30, routed: 0, workflowDone: 0, ...over })
+const prArm = (over = {}, cell = {}) => ({
+  ...prCell({ trials: 10, passes: 9 }), passCI: [0.6, 0.98], tokensMean: 60000, requestsMedian: 7, cost: null, tokenSpread: 0.2, timeSpread: 0.2,
+  dropped: 0, timeouts: 0, falseDone: 0, scenarios: { 'rebase-clean': prCell(cell), 'squash-simple': prCell(cell) }, ...over,
+})
+const prRecord = (over = {}) => ({
+  recordedAt: '2026-12-24T10:00:00.000Z', startedAt: '2026-12-23T10:00:00.000Z', runId: 'pr-9', model: 'litellm/m', opencodeVersion: '2.6.3', harness: { version: '0.3.9', commit: 'f00d' }, price: null,
+  arms: { 'harness-awf': prArm({ routed: 10 }), bare: prArm(), 'harness-skill': prArm({ routed: 8 }) },
+  paired: { 'harness-awf against harness-skill': { pass: est(0.1, -0.1, 0.3, 2), tokensPerPass: est(0.5, 0.4, 0.6, 2), timePerPass: est(1.5, 1.2, 1.9, 2), costPerPass: null } },
+  ...over,
+})
+const awfPage = (...records) => sitePages([], records)['awf.html']
+
+test('the AWF page orders the variants, and shows a missing price as a dash', () => {
+  const page = awfPage(prRecord())
+  const table = page.slice(page.indexOf('Result of each variant'))
+  assert.ok(table.indexOf('>bare<') < table.indexOf('>harness-skill<') && table.indexOf('>harness-skill<') < table.indexOf('>harness-awf<'))
+  assert.match(page, /8\/10/)
+  assert.match(page, /0\.50× \(0\.40–0\.60\) <span class='badge better'/)
+  assert.match(page, /1\.50× \(1\.20–1\.90\) <span class='badge worse'/)
+  assert.doesNotMatch(page, /\$0|null|NaN|undefined|No run recorded/)
+})
+
+test('the AWF page calls no winner on fewer than three trials a case', () => {
+  const thin = prArm({}, { trials: 1, passes: 1 })
+  const page = awfPage(prRecord({ arms: { 'harness-awf': thin, 'harness-skill': thin } }))
+  assert.doesNotMatch(page, /badge better|badge worse/)
+  assert.match(page, /badge thin/)
+})
+
+test('the AWF page keeps the newest record of a run, and folds older runs', () => {
+  const page = awfPage(prRecord({ model: 'old-model' }), prRecord({ recordedAt: '2026-12-25T10:00:00.000Z' }), prRecord({ runId: 'pr-1', recordedAt: '2026-12-01T10:00:00.000Z' }))
+  assert.doesNotMatch(page, /old-model/)
+  assert.match(page, /Latest run: pr-9 <span class='muted'>· 2026-12-23/)
+  assert.equal(page.match(/<details>/g).length, 1)
+})
+
+test('the AWF page escapes values and refuses private ones', () => {
+  const evil = `<img src=x onerror="alert('1')">`
+  const arm = prArm({ scenarios: { [evil]: prCell() }, falseDone: 1 })
+  const page = awfPage(prRecord({ runId: evil, model: evil, opencodeVersion: evil, startedAt: evil, harness: { version: evil, commit: evil }, arms: { [evil]: arm } }))
+  assert.doesNotMatch(page, /<img/)
+  assert.throws(() => awfPage(prRecord({ model: 'http://litellm.internal:4000/v1' })), /would publish/)
+  assert.doesNotMatch(awfPage(prRecord({ secretNote: 'do-not-publish' })), /do-not-publish/)
+})
+
 test('writeSite writes the pages and what they load, with no outside resource', () => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'board-'))
   try {
-    writeSite(path.join(out, 'bench'), [record()])
+    writeSite(path.join(out, 'bench'), [record()], [prRecord()])
     const names = fs.readdirSync(path.join(out, 'bench'))
     const html = fs.readFileSync(path.join(out, 'bench', 'index.html'), 'utf8')
     for (const [, file] of html.matchAll(/(?:src|href)='([\w.-]+\.\w+)'/g)) assert.ok(names.includes(file), file)

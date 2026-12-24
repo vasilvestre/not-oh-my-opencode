@@ -4,10 +4,13 @@
 //   node bench.mjs build [--base IMAGE]    one image per scenario
 //   node bench.mjs check                   score the images without a model
 //   node bench.mjs run [--samples N] [--arms a,b] [--scenarios a,b] [--run-id ID] [--model M] [--concurrency N]
-//   node bench.mjs report RUN_DIR [--price in=USD,cache=USD,out=USD] [--json]
+//   node bench.mjs report RUN_DIR [--price in=USD,cache=USD,out=USD] [--json] [--record]
 //
-// Every arm gets the same image, model and request, which never names AWF.
-// They differ in one option: the harness mounts the AWF plugin, or not.
+// Every arm gets the same image, model and request, which never names AWF or
+// a skill. They differ in what the agent finds: plain OpenCode or the harness,
+// each with or without two skills, and the harness with AWF.
+// --record appends the summary to results/history.jsonl, which the AWF page of
+// the site reads.
 import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -31,6 +34,9 @@ const python = (...rest) => execFileSync('python3', [path.join(HERE, 'scenario.p
 const asks = () => JSON.parse(python('list'))
 const imageOf = (scenario) => `opencode-pr-bench:${scenario}`
 
+const HISTORY = path.join(HERE, 'results/history.jsonl')
+const SKILLS = ['rebase-pr', 'squash-pr']
+
 const AWF = {
   packsDir: '/opt/awf/workflow-packs',
   dotsHome: '/opt/opencode-dots',
@@ -39,9 +45,16 @@ const AWF = {
 }
 const ARMS = {
   bare: null,
+  // The steps of the two workflows as plain skills: the model runs them itself.
+  'bare-skill': null,
   harness: { disabled: ['awf'] },
+  // Against harness-awf, only the runner of the steps differs.
+  'harness-skill': { disabled: ['awf'] },
   'harness-awf': { plugins: { awf: AWF } },
 }
+
+// Each arm is compared with the ones before it.
+const ORDER = Object.keys(ARMS)
 
 // ------------------------------------------------------------------- tasks
 
@@ -167,6 +180,7 @@ function jobFor(arm, scenarios, model, concurrency) {
       {
         name: 'opencode-v2',
         model_name: model,
+        ...(arm.endsWith('-skill') ? { skills: [`./${REL}/skills`] } : {}),
         kwargs: {
           skip_install: true,
           disable_web_search: true,
@@ -262,6 +276,8 @@ export function readTrial(dir) {
     packMissing: awf.some((e) => e.event === 'setup' && !e.activePack),
     workflows: awf.filter((e) => e.event === 'run' && e.status === 'started').map((e) => e.workflow),
     workflowDone: ended.some((e) => e.status === 'completed' && !e.failedSteps?.length),
+    skillLoaded: SKILLS.some((name) => trial.tokens.skills?.[name]),
+    opencodeVersion: JSON.parse(fs.readFileSync(path.join(dir, 'result.json'), 'utf8')).agent_info?.version ?? null,
     agentSteps: awf.filter((e) => e.event === 'step' && e.status === 'completed').length,
     failedChecks: checks.filter((c) => !c.ok).map((c) => c.check),
     unsupported: readLines(path.join(dir, 'agent/gh.jsonl')).filter((e) => e.status === 'unsupported').map((e) => e.args.slice(0, 2).join(' ')),
@@ -280,7 +296,8 @@ export function summarize(trials, price) {
     requestsMedian: L.quantile(list.map((t) => t.tokens.requests), 0.5),
     secondsMedian: L.quantile(list.map((t) => t.agentSec), 0.5),
     cost: price && list.length ? L.mean(list.map(cost)) : null,
-    routed: list.filter((t) => t.workflows.length).length,
+    // The agent picked the tool made for the job: a workflow, or the skill.
+    routed: list.filter((t) => t.workflows.length || t.skillLoaded).length,
     workflowDone: list.filter((t) => t.workflowDone).length,
     packMissing: list.filter((t) => t.packMissing).length,
     agentSteps: list.reduce((sum, t) => sum + t.agentSteps, 0),
@@ -294,10 +311,11 @@ export function summarize(trials, price) {
     return L.mean(cvs)
   }
   const arms = {}
-  const byArm = [...L.groupBy(scored, (t) => t.arm)].sort(([a], [b]) => a.localeCompare(b))
+  const byArm = [...L.groupBy(scored, (t) => t.arm)].sort(([a], [b]) => ORDER.indexOf(a) - ORDER.indexOf(b))
   for (const [arm, list] of byArm) {
     arms[arm] = {
       ...of(list),
+      passCI: L.wilson(list.filter((t) => t.pass).length, list.length),
       dropped: trials.filter((t) => t.arm === arm).length - list.length,
       timeouts: list.filter((t) => t.exceptionType === 'AgentTimeoutError').length,
       tokenSpread: spread(list, tokens),
@@ -309,7 +327,7 @@ export function summarize(trials, price) {
       falseDone: list.filter((t) => t.workflowDone && !t.pass).length,
     }
   }
-  const names = Object.keys(arms).sort()
+  const names = Object.keys(arms)
   const paired = {}
   for (let i = 0; i < names.length; i += 1) {
     for (let j = i + 1; j < names.length; j += 1) {
@@ -319,6 +337,7 @@ export function summarize(trials, price) {
         pass: pair(L.passDelta),
         tokens: pair(L.tokenRatio('input')),
         tokensPerPass: pair(L.tokensPerPassRatio),
+        timePerPass: pair(L.perPassRatio((t) => t.agentSec ?? 0)),
         ...(price ? { costPerPass: pair(L.perPassRatio(cost)) } : {}),
       }
     }
@@ -351,14 +370,17 @@ export function render(summary, manifest = {}) {
       `| Score | ${range(p.pass, 100, 1, ' pt')} |`,
       `| Input tokens | ${range(p.tokens)}× |`,
       `| Tokens per solve | ${range(p.tokensPerPass)}× |`,
+      `| Time per solve | ${range(p.timePerPass)}× |`,
       ...(p.costPerPass ? [`| Cost per solve | ${range(p.costPerPass)}× |`] : []), '',
     )
   }
   const scenarios = [...new Set(arms.flatMap(([, a]) => Object.keys(a.scenarios)))].sort()
-  out.push('## Per scenario', '', `| Scenario | ${arms.map(([arm]) => arm).join(' | ')} | AWF chosen | Workflow done |`, `| --- | ${arms.map(() => '---:').join(' | ')} | ---: | ---: |`)
+  out.push('## Per scenario', '', `| Scenario | ${arms.map(([arm]) => arm).join(' | ')} | Skill loaded | AWF chosen | Workflow done |`, `| --- | ${arms.map(() => '---:').join(' | ')} | ---: | ---: | ---: |`)
   for (const name of scenarios) {
     const awf = summary.arms['harness-awf']?.scenarios[name]
-    out.push(`| ${name} | ${arms.map(([, a]) => (a.scenarios[name] ? `${a.scenarios[name].passes}/${a.scenarios[name].trials} · ${k(a.scenarios[name].tokensMedian)} · ${Math.round(a.scenarios[name].secondsMedian)} s` : '–')).join(' | ')} | ${awf ? `${awf.routed}/${awf.trials}` : '–'} | ${awf ? `${awf.workflowDone}/${awf.trials}` : '–'} |`)
+    const skills = ['bare-skill', 'harness-skill'].map((arm) => summary.arms[arm]?.scenarios[name]).filter(Boolean)
+    const sum = (key) => skills.reduce((n, s) => n + s[key], 0)
+    out.push(`| ${name} | ${arms.map(([, a]) => (a.scenarios[name] ? `${a.scenarios[name].passes}/${a.scenarios[name].trials} · ${k(a.scenarios[name].tokensMedian)} · ${Math.round(a.scenarios[name].secondsMedian)} s` : '–')).join(' | ')} | ${skills.length ? `${sum('routed')}/${sum('trials')}` : '–'} | ${awf ? `${awf.routed}/${awf.trials}` : '–'} | ${awf ? `${awf.workflowDone}/${awf.trials}` : '–'} |`)
   }
   const awf = summary.arms['harness-awf']
   if (awf) {
@@ -373,6 +395,24 @@ export function render(summary, manifest = {}) {
   return `${out.join('\n')}\n`
 }
 
+// What a record keeps. It is published, so each field is named here.
+export function recordOf(summary, manifest, trials, price) {
+  const pick = (from, keys) => Object.fromEntries(keys.map((key) => [key, from[key] ?? null]))
+  const cell = ['trials', 'passes', 'tokensMedian', 'secondsMedian', 'routed', 'workflowDone']
+  return {
+    recordedAt: new Date().toISOString(),
+    ...pick(manifest, ['runId', 'model', 'startedAt']),
+    opencodeVersion: [...new Set(trials.map((t) => t.opencodeVersion).filter(Boolean))].join(', ') || null,
+    harness: pick(manifest.harness ?? {}, ['version', 'commit']),
+    price: price ? pick(price, ['in', 'cache', 'out']) : null,
+    arms: Object.fromEntries(Object.entries(summary.arms).map(([arm, a]) => [arm, {
+      ...pick(a, [...cell, 'passCI', 'tokensMean', 'requestsMedian', 'cost', 'tokenSpread', 'timeSpread', 'dropped', 'timeouts', 'falseDone']),
+      scenarios: Object.fromEntries(Object.entries(a.scenarios).map(([name, s]) => [name, pick(s, cell)])),
+    }])),
+    paired: Object.fromEntries(Object.entries(summary.paired).map(([label, p]) => [label, pick(p, ['pass', 'tokensPerPass', 'timePerPass', 'costPerPass'])])),
+  }
+}
+
 function report() {
   const dir = args.find((arg) => !arg.startsWith('--')) ?? die('report needs a run directory')
   const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'run.json'), 'utf8'))
@@ -382,6 +422,11 @@ function report() {
   )
   if (!trials.length) die(`no finished trial in ${dir}`)
   const summary = summarize(trials, price)
+  if (args.includes('--record')) {
+    fs.mkdirSync(path.dirname(HISTORY), { recursive: true })
+    fs.appendFileSync(HISTORY, `${JSON.stringify(recordOf(summary, manifest, trials, price))}\n`)
+    console.error(`pr-bench: appended to ${path.relative(process.cwd(), HISTORY)}`)
+  }
   console.log(args.includes('--json') ? JSON.stringify({ manifest, ...summary }, null, 2) : render(summary, manifest))
 }
 

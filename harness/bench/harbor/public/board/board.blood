@@ -23,6 +23,7 @@ pub struct Request {
     suite: Option<str> = .None
     subset: Option<str> = .None
     live: Live = Live {}
+    pr: Vec<PrRec> = []
 }
 
 @derive(std.Json)
@@ -33,7 +34,7 @@ pub struct Reply {
 }
 
 pub fn answer(req: Request) -> Reply {
-    if req.op == "site" { return Reply { files: site(dedupe(req.records)) } }
+    if req.op == "site" { return Reply { files: site(dedupe(req.records), req.pr) } }
     if req.op == "table" { return Reply { text: tables(req.rows, req.query) } }
     if req.op == "live" { return Reply { text: live_page(req.live) } }
     if req.op == "cli" {
