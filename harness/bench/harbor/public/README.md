@@ -168,3 +168,4 @@ With 15 frozen tasks and 5 samples per arm, each arm has 75 trials. A pass-rate 
 | `lib.mjs` | Trial parsing and statistics |
 | `selftest.mjs` | Checks the tooling on synthetic trials |
 | `results/history.jsonl` | One line per recorded report |
+| `results/plugins.json` | Numbers of the Plugins page, from the bench each plugin keeps in its own repository |

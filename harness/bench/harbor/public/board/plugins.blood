@@ -1,0 +1,95 @@
+/// The plugins page: one plugin against OpenCode's own tool, from `results/plugins.json`. Each
+/// plugin runs its bench in its own repository, so these records have their own shape.
+namespace board
+
+@derive(std.Json)
+pub struct PlugRow {
+    model: str
+    /// Empty when the row covers every case.
+    case: str = ""
+    arm: str
+    trials: Option<u64> = .None
+    passes: Option<u64> = .None
+    calls: Option<u64> = .None
+    refused: Option<u64> = .None
+    seconds: Option<f64> = .None
+    cost: Option<f64> = .None
+}
+
+@derive(std.Json)
+pub struct PlugTable {
+    title: str
+    note: str = ""
+    rows: Vec<PlugRow> = []
+    findings: Vec<str> = []
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct PlugRec {
+    plugin: str
+    date: str = ""
+    opencode_version: str = ""
+    question: str = ""
+    tables: Vec<PlugTable> = []
+    limits: Vec<str> = []
+}
+
+pub fn plugins_page(recs: Vec<PlugRec>) -> str {
+    let out = "<p class='lede'>What does one plugin change on the work it was made for? Small tasks built for that plugin, not Terminal-Bench: they show a difference in time, cost or errors that a pass rate alone would hide.</p>"
+    if recs.is_empty() {
+        out.push("<section class='empty'><h2>No plugin measured yet</h2><p>This page reads <code>$TOOLS/results/plugins.json</code>, which holds no record.</p></section>")
+        return out
+    }
+    for r in recs {
+        let source = "https://github.com/vasilvestre/${esc(r.plugin)}"
+        out.push("<h2>${esc(r.plugin)}</h2><p>${esc(r.question)}</p><p class='muted'>${esc(date(r.date))} · OpenCode ${esc(r.opencode_version)} · <a href='$source/tree/main/bench'>Tasks and scripts</a></p>")
+        for t in r.tables { out.push(plug_table(t)) }
+        if !r.limits.is_empty() { out.push("<h3>What this does not say</h3>${plug_list(r.limits)}") }
+    }
+    out
+}
+
+fn plug_list(items: Vec<str>) -> str {
+    let out = "<ul>"
+    for x in items { out.push("<li>${esc(x)}</li>") }
+    out.push("</ul>")
+    out
+}
+
+fn plug_group(r: PlugRow) -> str { if r.case.is_empty() { esc(r.model) } else { "${esc(r.case)} <span class='muted'>· ${esc(r.model)}</span>" } }
+
+fn plug_table(t: PlugTable) -> str {
+    let groups: Vec<str> = []
+    for r in t.rows {
+        let g = plug_group(r)
+        if !groups.any({ k => k == g }) { groups.push(g) }
+    }
+    let out = "<h3>${esc(t.title)}</h3><p class='muted'>${esc(t.note)}</p>"
+    out.push("<div class='scroll' tabindex='0' role='region' aria-label='${esc(t.title)}'><table><thead><tr><th scope='col'>Variant</th><th scope='col' class='n'>Passed</th><th scope='col' class='n'>Refused calls</th><th scope='col'>Time per trial, median</th><th scope='col'>Cost per trial, median</th></tr></thead>")
+    for g in groups {
+        let rows = t.rows.filter { r => plug_group(r) == g }
+        let took: Vec<Option<f64>> = []
+        let paid: Vec<Option<f64>> = []
+        for r in rows {
+            took.push(r.seconds)
+            paid.push(r.cost)
+        }
+        out.push("<tbody><tr class='group'><th colspan='5' scope='rowgroup'>$g</th></tr>")
+        for r in rows {
+            out.push("<tr><th scope='row'>${esc(r.arm)}</th><td class='n'>${of(r.passes, r.trials)}</td><td class='n'>${of(r.refused, r.calls)}</td>${bar(seconds(r.seconds), r.seconds, top(took))}${bar(plug_money(r.cost), r.cost, top(paid))}</tr>")
+        }
+        out.push("</tbody>")
+    }
+    out.push("</table></div>")
+    if !t.findings.is_empty() { out.push(plug_list(t.findings)) }
+    out
+}
+
+/// These trials cost a fraction of a cent: three digits would round the difference away.
+fn plug_money(x: Option<f64>) -> str {
+    match x {
+        .Some(v) => "$$${fixed(v, 4)}"
+        .None => DASH.clone()
+    }
+}

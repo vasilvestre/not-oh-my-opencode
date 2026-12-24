@@ -13,6 +13,8 @@ const BOARD = path.join(HERE, 'board')
 export const HISTORY = path.join(HERE, 'results', 'history.jsonl')
 export const PR_HISTORY = path.join(HERE, '..', 'pr-bench', 'results', 'history.jsonl')
 
+export const PLUGINS = path.join(HERE, 'results', 'plugins.json')
+
 export function readHistory(file = HISTORY) {
   if (!fs.existsSync(file)) return []
   return fs
@@ -61,19 +63,19 @@ const PRIVATE = [
 const newestRuns = (records) =>
   [...new Map([...records].sort((a, b) => (a.recordedAt < b.recordedAt ? -1 : 1)).map((r) => [r.runId, r])).values()].reverse()
 
-export function sitePages(records, pr = []) {
-  const { files } = board({ op: 'site', records: judge(records), pr: newestRuns(pr) })
+export function sitePages(records, pr = [], plugins = []) {
+  const { files } = board({ op: 'site', records: judge(records), pr: newestRuns(pr), plugins })
   for (const [name, text] of Object.entries(files)) {
     for (const re of PRIVATE) {
       const hit = text.match(re)
-      if (hit) throw new Error(`board: ${name} would publish ${JSON.stringify(hit[0].slice(0, 12))}…; fix that record in history.jsonl`)
+      if (hit) throw new Error(`board: ${name} would publish ${JSON.stringify(hit[0].slice(0, 12))}…; fix that record under results/`)
     }
   }
   return files
 }
 
-export function writeSite(out, records = readHistory(), pr = readHistory(PR_HISTORY)) {
-  const files = sitePages(records, pr)
+export function writeSite(out, records = readHistory(), pr = readHistory(PR_HISTORY), plugins = JSON.parse(fs.readFileSync(PLUGINS, 'utf8'))) {
+  const files = sitePages(records, pr, plugins)
   fs.rmSync(out, { recursive: true, force: true })
   fs.mkdirSync(out, { recursive: true })
   for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(out, name), text)
