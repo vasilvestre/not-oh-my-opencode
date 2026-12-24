@@ -5,7 +5,7 @@
 
 ## OVERVIEW
 
-A showcase of OpenCode v2 bricks: 12 agents, 6 commands, 4 instruction files, 10 skills, 15 plugin submodules, and the `@vasilvestre/opencode-harness` package that mounts 14 of the plugins and registers the agents, commands, instructions and skills as one. `harness/bench/` holds a local A/B benchmark for the bricks. It holds what cannot ship as npm packages, links what can, and points at them.
+A showcase of OpenCode v2 bricks: 12 agents, 6 commands, 4 instruction files, 10 skills, 16 plugin submodules, and the `@vasilvestre/opencode-harness` package that mounts 15 of the plugins and registers the agents, commands, instructions and skills as one. `harness/bench/` holds a local A/B benchmark for the bricks. It holds what cannot ship as npm packages, links what can, and points at them.
 
 ## STRUCTURE
 
@@ -15,9 +15,9 @@ A showcase of OpenCode v2 bricks: 12 agents, 6 commands, 4 instruction files, 10
 ├── commands/          6 slash commands
 ├── instructions/      4 rule files, loaded through opencode.jsonc
 ├── skills/            10 skills, one directory each, installed by the skills.sh CLI
-├── plugins/           15 Git submodules, one per plugin
+├── plugins/           16 Git submodules, one per plugin
 ├── apps/              companion submodules, not plugins
-├── harness/           package @vasilvestre/opencode-harness, mounts 14 plugins
+├── harness/           package @vasilvestre/opencode-harness, mounts 15 plugins
 │   └── bench/         local A/B benchmark and Harbor Docker suites
 ├── site/              one generated page, published on GitHub Pages
 ├── install.mjs        links plugins or copies agents and commands into a config directory
@@ -39,7 +39,7 @@ A showcase of OpenCode v2 bricks: 12 agents, 6 commands, 4 instruction files, 10
 | Maintain the root README | `commands/maintain-readme.md` | The `/maintain-readme` command |
 | Sync README counts and tables | `showcase.mjs` | Rewrites counts, badge and plugin rows from the repo |
 | Change what the installer does | `install.mjs` | Writes only inside the config directory |
-| Change the harness package | `harness/index.js` | `registry` of 14 plugins; options `disabled`, `plugins`, `log`, `instructions`, `skills` |
+| Change the harness package | `harness/index.js` | `registry` of 15 plugins; options `disabled`, `plugins`, `log`, `instructions`, `skills` |
 | Run or extend the benchmark | `harness/bench/README.md` | Tasks in `tasks/`, fixtures in `fixtures/` |
 | Compare a request with and without AWF | `harness/bench/harbor/pr-bench/README.md` | Local GitHub, squash and rebase scenarios |
 | Build or run the Harbor suites | `harness/bench/harbor/README.md` | Docker image, generated `*-noawf` suites, public tooling |
@@ -109,7 +109,7 @@ There is no `package.json` at the root. CI runs `check.mjs`, every plugin test, 
 - What a session cost: `npx ccusage opencode daily --json`. What the plugins did: `node measure.mjs --days 7`, and add `--lint ../opencode-lint/out/report.json` for the shell commands to fix. The plugins log only with `"log": true` on the harness or on a plugin. Pass `log: false` in tests, so they do not write to the shared metrics file.
 - A scripted `opencode run` shows up in the session lists. Pass `--archived` to keep it out.
 - `showcase.mjs --meta` prints the GitHub description and topics.
-- 15 plugins sit under `plugins/`; the harness mounts 14. `opencode-background-resumer` is deprecated on OpenCode v2.4+. `opencode-agents` registers the Markdown agents and commands and the harness mounts it. The harness also ships copies of `instructions/` and `skills/` and registers them, so one harness entry installs the whole bundle. `check.mjs` verifies that the copies in `plugins/opencode-agents/` and `harness/` match the root folders byte for byte.
+- 16 plugins sit under `plugins/`; the harness mounts 15. `opencode-background-resumer` is deprecated on OpenCode v2.4+. `opencode-skill-scope` is experimental and hides nothing without rules; its fixtures and pearl suite live in its own repository. `opencode-agents` registers the Markdown agents and commands and the harness mounts it. The harness also ships copies of `instructions/` and `skills/` and registers them, so one harness entry installs the whole bundle. `check.mjs` verifies that the copies in `plugins/opencode-agents/` and `harness/` match the root folders byte for byte.
 - `apps/opencode-settings-ui` is a companion submodule. `install.mjs` ignores `apps/`.
 - `install.mjs` only links or copies. It never runs `npm install` nor `npm run build`, because `plugins/opencode-hashline-edit/dist/` is committed.
 - `install.mjs --files` copies the Markdown agents and commands, reads no submodule, and keeps a differing file unless you pass `--force`. It refuses to combine with `--interactive`.

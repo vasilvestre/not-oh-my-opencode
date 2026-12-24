@@ -1,6 +1,6 @@
 # plugins
 
-Fifteen Git submodules, one per plugin. The code lives in its own
+Sixteen Git submodules, one per plugin. The code lives in its own
 repository. This folder only points at it.
 
 ## Install
@@ -42,6 +42,7 @@ edits that file for you.
 | `opencode-mcp-lazy` | `@vasilvestre/opencode-mcp-lazy` | 1.0.6 | Keeps heavy MCP servers disconnected until the model asks for one |
 | `opencode-awf` | `@vasilvestre/opencode-awf` | 0.2.9 | Runs installed AWF workflows in a dedicated worker subagent, generates skills from them and records uncaught work as proposals |
 | `opencode-agents` | `@vasilvestre/opencode-agents` | 0.2.0 | OpenCode v2 plugin that registers a set of Markdown agents and slash commands without the harness |
+| `opencode-skill-scope` | `@vasilvestre/opencode-skill-scope` | 0.1.0 | Shows the model only the skills that fit the current project in OpenCode v2 |
 
 The default installer excludes `opencode-background-resumer` and `opencode-agents`. OpenCode v2.4+ delivers background results natively; choose `opencode-background-resumer` with `--interactive` only on older versions. `opencode-agents` is published on npm and registers the root agents and commands as one standalone plugin; choose it with `--interactive` instead of copying files.
 

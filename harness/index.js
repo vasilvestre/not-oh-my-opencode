@@ -1,9 +1,9 @@
-// One OpenCode v2 plugin that loads the fourteen vasilvestre plugins and the
+// One OpenCode v2 plugin that loads the fifteen vasilvestre plugins and the
 // bundle's own instructions and skills.
 //
 // Each child stays a separate npm package with its own release. The harness
 // only mounts them with options, so a user config lists one package instead of
-// fourteen. It owns the files that have no package of their own: the session
+// fifteen. It owns the files that have no package of their own: the session
 // instructions and the skills.
 //
 // Options (in opencode.jsonc):
@@ -37,6 +37,7 @@ import plainStyle from '@vasilvestre/opencode-plain-style'
 import { makeLogger } from '@vasilvestre/opencode-plugin-kit'
 import providerTuning from '@vasilvestre/opencode-provider-tuning'
 import shellGuard from '@vasilvestre/opencode-shell-guard'
+import skillScope from '@vasilvestre/opencode-skill-scope'
 import todoEnforcer from '@vasilvestre/opencode-todo-enforcer'
 import toolGuard from '@vasilvestre/opencode-tool-guard'
 
@@ -54,6 +55,7 @@ export const registry = {
   'plain-style': plainStyle,
   'provider-tuning': providerTuning,
   'shell-guard': shellGuard,
+  'skill-scope': skillScope,
   'todo-enforcer': todoEnforcer,
   'tool-guard': toolGuard,
 }
