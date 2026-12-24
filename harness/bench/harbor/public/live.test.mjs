@@ -26,7 +26,7 @@ function fixture(t) {
   const run = path.join(root, 'demo')
   write(path.join(run, 'run.json'), {
     suite: 'tb21-hard', subset: 'main', arms: ['bare', 'harness-0.3.9'], model: 'm<1>', opencodeVersion: '2.6.3',
-    taskSet: { name: 'ablation', tasks: ['task-a', 'task-b'] }, plan: [{}, {}], startedAt: '2026-12-23T10:00:00.000Z',
+    taskSet: { name: 'ablation', tasks: ['task-a', 'task-b'] }, plan: [{ sample: 1, arm: 'bare' }, { sample: 1, arm: 'harness-0.3.9' }], startedAt: '2026-12-23T10:00:00.000Z',
   })
   write(path.join(run, 'bare-s1', 'result.json'), { n_total_trials: 2, stats: { n_completed_trials: 1, n_running_trials: 0 } })
   write(path.join(run, 'bare-s1', 'task-a__X', 'result.json'), { task_name: 'x/task-a', finished_at: '2026-12-23T10:05:00Z', verifier_result: { rewards: { reward: 1 } } })
@@ -54,8 +54,22 @@ test('the run page shows each trial, its state and its last step', async (t) => 
   assert.match(page, /● running/)
   assert.match(page, /shell: ls &lt;dir&gt;/)
   assert.match(page, /1\.5k/)
-  assert.match(page, /<th scope='row'>task-b<\/th><td>–<\/td><td>–<\/td>/)
+  assert.match(page, /<th scope='row'>task-b<\/th>(<td><div class='trials'><div><span class='trial muted'>s1 <span class='badge thin'>○ to run<\/span><\/span><\/div><\/div><\/td>){2}/)
   assert.doesNotMatch(page, /m<1>/)
+})
+
+test('the run page counts samples and jobs, and names what is left', async (t) => {
+  const root = prFixture(t)
+  const file = path.join(root, 'pr-demo', 'run.json')
+  write(file, { ...JSON.parse(fs.readFileSync(file, 'utf8')), samples: 3 })
+  write(path.join(root, 'pr-demo', 'harness-awf-s2', 'squash-sim__Y', 'config.json'), {})
+  const live = await render('/run/pr-demo', { root, lines: ['node bench.mjs run --run-id pr-demo'] })
+  assert.match(live, /<b>Jobs done: 2 \/ 6<\/b> · arms: 2 · samples per arm: 3 · trials per job: 1/)
+  assert.match(live, /<td><span class='badge '>✓ done<\/span> <small>1\/1<\/small><\/td><td><span class='badge on'>● running<\/span> <small>0\/1<\/small><\/td><td><span class='badge thin'>○ to run<\/span><\/td>/)
+  assert.doesNotMatch(live, /<th scope='row'>squash-sim</, 'a cut task name joins its task')
+  const stopped = await render('/run/pr-demo', { root, lines: [] })
+  assert.match(stopped, /not run/)
+  assert.doesNotMatch(stopped, /to run/)
 })
 
 test('the run page sums time and tokens per task, and prices them only when told', async (t) => {
@@ -76,6 +90,31 @@ test('the analysis waits for the end of the run and says when it stopped early',
   const page = await render('/run/demo/analysis', { root, lines: [] })
   assert.match(page, /1 of 4 trials ended/)
   assert.match(page, /Score and cost per arm/)
+})
+
+// The pull request bench writes another manifest, in a folder of its own.
+function prFixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'live-test-pr-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const run = path.join(root, 'pr-demo')
+  write(path.join(run, 'run.json'), { runId: 'pr-demo', arms: ['harness-skill', 'harness-awf'], scenarios: ['squash-simple'], samples: 1, model: 'm', startedAt: '2026-12-23T10:00:00.000Z' })
+  for (const arm of ['harness-skill', 'harness-awf']) {
+    write(path.join(run, `${arm}-s1`, 'result.json'), { n_total_trials: 1, finished_at: '2026-12-23T10:05:00Z', stats: { n_completed_trials: 1, n_running_trials: 0 } })
+    write(path.join(run, `${arm}-s1`, 'squash-simple__X', 'result.json'), { task_name: 'x/squash-simple', finished_at: '2026-12-23T10:05:00Z', verifier_result: { rewards: { reward: 1 } } })
+  }
+  return root
+}
+
+test('a pull request run is listed beside the public ones, with its own analysis', async (t) => {
+  const root = [fixture(t), prFixture(t)]
+  const live = ['node harness/bench/harbor/pr-bench/bench.mjs run --arms harness-awf --run-id pr-demo']
+  assert.deepEqual((await listRuns(root, live)).map((r) => [r.name, r.state, r.done, r.total]), [['pr-demo', 'running', 2, 2], ['demo', 'stopped', 1, 4]])
+  const [run] = (await listRuns(root, [])).filter((r) => r.name === 'pr-demo')
+  assert.deepEqual([run.state, run.sec], ['finished', 300])
+  assert.match(await render('/run/pr-demo', { root, lines: live }), /<th scope='row'>squash-simple<\/th>/)
+  const page = await render('/run/pr-demo/analysis', { root, lines: [] })
+  assert.match(page, /Result of each variant/)
+  assert.match(page, /harness-awf against harness-skill/)
 })
 
 test('a trial page escapes what the agent printed, newest step first', async (t) => {

@@ -66,6 +66,17 @@ pub struct LiveTrial {
     last: str = ""
 }
 
+/// One sample of one arm: every task, once.
+@derive(std.Json)
+pub struct LiveJob {
+    arm: str
+    sample: str
+    /// "done", "running", "stopped", "to run" or "not run".
+    state: str
+    done: u64 = 0
+    total: u64 = 0
+}
+
 @derive(std.Json)
 pub struct LiveEvent {
     key: str
@@ -84,11 +95,13 @@ pub struct Live {
     runs: Vec<LiveRun> = []
     arms: Vec<str> = []
     tasks: Vec<str> = []
+    jobs: Vec<LiveJob> = []
     trials: Vec<LiveTrial> = []
     events: Vec<LiveEvent> = []
     by_task: Vec<LiveTask> = []
     switches: Vec<LiveSwitch> = []
     records: Vec<Rec> = []
+    pr: Vec<PrRec> = []
     note: str = ""
 }
 
@@ -115,7 +128,9 @@ fn live_state(state: str) -> str {
         "timeout" => ("worse", "✗")
         "agent-error" => ("worse", "✗")
         "finished" => ("", "✓")
+        "done" => ("", "✓")
         "waiting" => ("thin", "…")
+        "to run" => ("thin", "○")
         _ => ("thin", "–")
     }
     "<span class='badge ${look.0}'>${look.1} ${esc(state)}</span>"
@@ -146,8 +161,9 @@ fn live_run(l: Live) -> str {
     let out = "<p class='lede'>${live_state(r.state)} ${esc(r.series)} · ${esc(r.model)} · OpenCode ${esc(r.opencode)} · started ${esc(r.started)} UTC · ${seconds(r.sec)}</p><p>${live_progress(r)} trials</p>"
     out.push("<p>Scored trials, all together: ${seconds(r.agent_sec)} of agent time · ${tokens(r.input)} tokens in · ${tokens(r.output)} out · cost ${money(r.cost)}</p>")
     if !r.priced { out.push(no_price(r.model)) }
-    if r.analysis { out.push("<p><a href='${run_href(r.name)}/analysis'>Analysis: scores with intervals, comparison of the arms, skills, fixed prompt</a></p>") }
+    if r.analysis { out.push("<p><a href='${run_href(r.name)}/analysis'>Analysis: scores with intervals and comparison of the arms</a></p>") }
     else { out.push("<p class='muted'>The analysis opens when the run ends.</p>") }
+    out.push(live_jobs(l))
     let active = l.trials.filter { t => t.state == "running" }
     out.push("<h2>Running now</h2>")
     if active.is_empty() {
@@ -169,10 +185,42 @@ fn live_run(l: Live) -> str {
             let cell = ""
             for t in l.trials {
                 if t.arm == arm && t.task == task {
-                    cell.push("<a class='trial' href='${trial_href(r.name, t)}'>${esc(t.sample)} ${live_state(t.state)}</a>${live_numbers(t)}")
+                    let label = "${esc(t.sample)} ${live_state(t.state)}"
+                    cell.push("<div>")
+                    if t.name.is_empty() { cell.push("<span class='trial muted'>$label</span>") }
+                    else { cell.push("<a class='trial' href='${trial_href(r.name, t)}'>$label</a>${live_numbers(t)}") }
+                    cell.push("</div>")
                 }
             }
-            out.push("<td>${if cell.is_empty() { DASH } else { cell }}</td>")
+            if cell.is_empty() { out.push("<td>$DASH</td>") } else { out.push("<td><div class='trials'>$cell</div></td>") }
+        }
+        out.push("</tr>")
+    }
+    out.push("</tbody></table></div>")
+    out
+}
+
+/// One line per arm, one column per sample, so what is left to run shows at a glance.
+fn live_jobs(l: Live) -> str {
+    if l.jobs.is_empty() { return "" }
+    let samples: Vec<str> = []
+    for j in l.jobs { if !samples.any({ s => s == j.sample }) { samples.push(j.sample.clone()) } }
+    let over = l.jobs.filter { j => j.state == "done" }
+    let out = "<h2>Jobs</h2><p><b>Jobs done: ${over.len()} / ${l.jobs.len()}</b> · arms: ${l.arms.len()} · samples per arm: ${samples.len()} · trials per job: ${l.tasks.len()}</p>"
+    out.push("<div class='scroll' tabindex='0' role='region' aria-label='Jobs by arm and sample'><table><thead><tr><th scope='col'>Arm</th>")
+    for s in samples { out.push("<th scope='col'>${esc(s)}</th>") }
+    out.push("</tr></thead><tbody>")
+    for arm in l.arms {
+        out.push("<tr><th scope='row'>${esc(arm)}</th>")
+        for s in samples {
+            let cell = DASH.clone()
+            for j in l.jobs {
+                if j.arm == arm && j.sample == s {
+                    cell = live_state(j.state)
+                    if j.state != "to run" && j.state != "not run" { cell.push(" <small>${j.done}/${j.total}</small>") }
+                }
+            }
+            out.push("<td>$cell</td>")
         }
         out.push("</tr>")
     }
@@ -181,7 +229,7 @@ fn live_run(l: Live) -> str {
 }
 
 fn live_numbers(t: LiveTrial) -> str {
-    if t.state == "running" || t.state == "stopped" { return "" }
+    if t.name.is_empty() || t.state == "running" || t.state == "stopped" { return "" }
     let out = "<small>${tokens(t.context)} ctx · ${seconds(t.sec)}<br>${tokens(t.input)} in · ${tokens(t.output)} out"
     if t.cost is .Some(_) { out.push("<br>${money(t.cost)}") }
     out.push("</small>")
@@ -210,6 +258,7 @@ fn live_analysis(l: Live) -> str {
     let r = l.runs[0].clone()
     let out = "<p><a href='${run_href(r.name)}'>Back to the run</a></p>"
     if !l.note.is_empty() { out.push("<p class='warn'>${esc(l.note)}</p>") }
+    if !l.pr.is_empty() { out.push(pr_run(l.pr[0])) }
     if l.records.is_empty() { return out }
     let rec = l.records[0].clone()
     if l.switches.is_empty() {

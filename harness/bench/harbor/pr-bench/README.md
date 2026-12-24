@@ -70,9 +70,12 @@ node $B report harness/bench/harbor/jobs/pr/pr-1 --price in=<usd>,cache=<usd>,ou
 ```
 
 Five samples make 150 trials: six scenarios, five arms. For the main question
-alone, `--arms harness-skill,harness-awf --samples 10` makes 120. A stopped run goes on
+alone, `--arms harness-skill,harness-awf` makes 60. A stopped run goes on
 with the same `--run-id`, once the half-finished job is moved away. Run `build`
 again after each `build.sh`: the images copy the harness they were built on.
+
+`node harness/bench/harbor/public/live.mjs` follows the run on
+<http://127.0.0.1:8790/>, and shows its analysis when it ends.
 
 ## Publish a run
 

@@ -115,7 +115,8 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .mark .cross { stroke: var(--c); stroke-width: 2.5; }
 
 .badge.on { color: var(--link); border-color: currentColor; }
-.trial + small { display: block; margin-bottom: 6px; }
+.trials { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.trial + small { display: block; }
 .trial { display: block; padding: 2px 0; color: var(--text); }
 .last { max-width: 60ch; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-size: 12px; }
 progress { width: 110px; vertical-align: middle; accent-color: var(--s1); }
