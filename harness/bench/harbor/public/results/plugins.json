@@ -1,0 +1,300 @@
+[
+ {
+  "plugin": "opencode-hashline-edit",
+  "date": "2026-12-24",
+  "opencodeVersion": "2.6.3",
+  "question": "Does hashline_edit change a file faster, cheaper or more safely than the edit tool of OpenCode?",
+  "tables": [
+   {
+    "title": "Twelve small changes in one file",
+    "note": "A trial passes when the file is exactly the expected one. Five trials per line for edit, fifteen for hashline_edit. “All at once” is edit told to send all its calls in one message.",
+    "rows": [
+     {
+      "model": "muse-ember-1.1",
+      "case": "120 lines",
+      "arm": "edit",
+      "trials": 5,
+      "passes": 5,
+      "calls": 60,
+      "refused": 0,
+      "seconds": 22.0,
+      "cost": 0.00167
+     },
+     {
+      "model": "muse-ember-1.1",
+      "case": "120 lines",
+      "arm": "edit, all at once",
+      "trials": 5,
+      "passes": 5,
+      "calls": 60,
+      "refused": 0,
+      "seconds": 5.2,
+      "cost": 0.0013
+     },
+     {
+      "model": "muse-ember-1.1",
+      "case": "120 lines",
+      "arm": "hashline_edit",
+      "trials": 15,
+      "passes": 15,
+      "calls": 15,
+      "refused": 0,
+      "seconds": 5.1,
+      "cost": 0.00092
+     },
+     {
+      "model": "muse-ember-1.1",
+      "case": "900 lines",
+      "arm": "edit",
+      "trials": 5,
+      "passes": 5,
+      "calls": 60,
+      "refused": 0,
+      "seconds": 24.5,
+      "cost": 0.00248
+     },
+     {
+      "model": "muse-ember-1.1",
+      "case": "900 lines",
+      "arm": "edit, all at once",
+      "trials": 5,
+      "passes": 5,
+      "calls": 60,
+      "refused": 0,
+      "seconds": 8.8,
+      "cost": 0.00206
+     },
+     {
+      "model": "muse-ember-1.1",
+      "case": "900 lines",
+      "arm": "hashline_edit",
+      "trials": 15,
+      "passes": 15,
+      "calls": 60,
+      "refused": 1,
+      "seconds": 9.8,
+      "cost": 0.00186
+     },
+     {
+      "model": "muse-ember-1.1",
+      "case": "5,400 lines",
+      "arm": "edit",
+      "trials": 5,
+      "passes": 5,
+      "calls": 60,
+      "refused": 0,
+      "seconds": 38.6,
+      "cost": 0.00434
+     },
+     {
+      "model": "muse-ember-1.1",
+      "case": "5,400 lines",
+      "arm": "edit, all at once",
+      "trials": 5,
+      "passes": 5,
+      "calls": 60,
+      "refused": 0,
+      "seconds": 18.7,
+      "cost": 0.00301
+     },
+     {
+      "model": "muse-ember-1.1",
+      "case": "5,400 lines",
+      "arm": "hashline_edit",
+      "trials": 15,
+      "passes": 15,
+      "calls": 26,
+      "refused": 0,
+      "seconds": 15.8,
+      "cost": 0.0032
+     },
+     {
+      "model": "deepseek-flash",
+      "case": "120 lines",
+      "arm": "edit",
+      "trials": 5,
+      "passes": 5,
+      "calls": 60,
+      "refused": 0,
+      "seconds": 35.8,
+      "cost": 0.00256
+     },
+     {
+      "model": "deepseek-flash",
+      "case": "120 lines",
+      "arm": "edit, all at once",
+      "trials": 5,
+      "passes": 5,
+      "calls": 60,
+      "refused": 0,
+      "seconds": 5.0,
+      "cost": 0.00183
+     },
+     {
+      "model": "deepseek-flash",
+      "case": "120 lines",
+      "arm": "hashline_edit",
+      "trials": 15,
+      "passes": 15,
+      "calls": 15,
+      "refused": 0,
+      "seconds": 4.9,
+      "cost": 0.0012
+     },
+     {
+      "model": "deepseek-flash",
+      "case": "900 lines",
+      "arm": "edit",
+      "trials": 5,
+      "passes": 5,
+      "calls": 60,
+      "refused": 0,
+      "seconds": 36.8,
+      "cost": 0.00398
+     },
+     {
+      "model": "deepseek-flash",
+      "case": "900 lines",
+      "arm": "edit, all at once",
+      "trials": 5,
+      "passes": 5,
+      "calls": 60,
+      "refused": 0,
+      "seconds": 12.0,
+      "cost": 0.00352
+     },
+     {
+      "model": "deepseek-flash",
+      "case": "900 lines",
+      "arm": "hashline_edit",
+      "trials": 15,
+      "passes": 15,
+      "calls": 15,
+      "refused": 0,
+      "seconds": 7.5,
+      "cost": 0.00304
+     },
+     {
+      "model": "deepseek-flash",
+      "case": "5,400 lines",
+      "arm": "edit",
+      "trials": 5,
+      "passes": 5,
+      "calls": 63,
+      "refused": 3,
+      "seconds": 56.6,
+      "cost": 0.00795
+     },
+     {
+      "model": "deepseek-flash",
+      "case": "5,400 lines",
+      "arm": "edit, all at once",
+      "trials": 5,
+      "passes": 5,
+      "calls": 61,
+      "refused": 1,
+      "seconds": 41.1,
+      "cost": 0.00703
+     },
+     {
+      "model": "deepseek-flash",
+      "case": "5,400 lines",
+      "arm": "hashline_edit",
+      "trials": 15,
+      "passes": 15,
+      "calls": 70,
+      "refused": 0,
+      "seconds": 31.0,
+      "cost": 0.00822
+     }
+    ],
+    "findings": [
+     "Every trial passed: on this task the tools differ in time and cost, not in the result.",
+     "Most of the time saved comes from sending all the changes at once. edit gains a lot from the same advice, which hashline_edit carries in its description.",
+     "On the largest file, hashline_edit saves time but not money with deepseek-flash."
+    ]
+   },
+   {
+    "title": "Twelve calls in one message",
+    "note": "hashline_edit told to send one change per call, all at once, over the three files. A refused call changes nothing, and the model has to send it again.",
+    "rows": [
+     {
+      "model": "muse-ember-1.1",
+      "case": "",
+      "arm": "before 1.4.0",
+      "trials": 15,
+      "passes": 8,
+      "calls": 300,
+      "refused": 66,
+      "seconds": 44.1,
+      "cost": 0.00541
+     },
+     {
+      "model": "muse-ember-1.1",
+      "case": "",
+      "arm": "1.4.0",
+      "trials": 15,
+      "passes": 15,
+      "calls": 268,
+      "refused": 106,
+      "seconds": 33.0,
+      "cost": 0.00402
+     },
+     {
+      "model": "muse-ember-1.1",
+      "case": "",
+      "arm": "1.5.0",
+      "trials": 15,
+      "passes": 15,
+      "calls": 181,
+      "refused": 1,
+      "seconds": 21.9,
+      "cost": 0.00315
+     },
+     {
+      "model": "deepseek-flash",
+      "case": "",
+      "arm": "before 1.4.0",
+      "trials": 15,
+      "passes": 8,
+      "calls": 263,
+      "refused": 29,
+      "seconds": 98.1,
+      "cost": 0.00932
+     },
+     {
+      "model": "deepseek-flash",
+      "case": "",
+      "arm": "1.4.0",
+      "trials": 15,
+      "passes": 15,
+      "calls": 281,
+      "refused": 101,
+      "seconds": 45.5,
+      "cost": 0.00604
+     },
+     {
+      "model": "deepseek-flash",
+      "case": "",
+      "arm": "1.5.0",
+      "trials": 15,
+      "passes": 15,
+      "calls": 169,
+      "refused": 0,
+      "seconds": 12.0,
+      "cost": 0.00309
+     }
+    ],
+    "findings": [
+     "Before 1.4.0, calls sent together overwrote each other while all reported a success: about half of the files ended up wrong.",
+     "Since 1.4.0 they wait for each other. A line number made stale by an earlier call was refused, and the model sent it again.",
+     "Since 1.5.0 the line numbers follow the earlier calls of the same message, so almost nothing is refused."
+    ]
+   }
+  ],
+  "limits": [
+   "The twelve changes are known in advance and sit in one file. Real work finds them one by one.",
+   "A few trials per line only show large differences. There is no interval here, so read a small gap as noise."
+  ]
+ }
+]

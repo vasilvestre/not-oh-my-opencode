@@ -152,6 +152,14 @@ node measure.mjs --days 7 --lint ../opencode-lint/out/report.json
 
 The [plugins README](plugins/README.md#measure-the-plugins) explains the output.
 
+To see what a plugin changes in your own work, give it to half of your sessions
+with `"rollout": 50` in its options, then compare both groups. Only
+`opencode-hashline-edit` supports it so far:
+
+```sh
+node measure.mjs --rollout
+```
+
 ### Measure whether the harness helps
 
 A benchmark runs plain OpenCode against the harness on a frozen subset of

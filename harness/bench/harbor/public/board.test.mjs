@@ -38,7 +38,7 @@ const rowsOf = (files) => JSON.parse(files['rows.json'])
 
 test('an empty history gives an empty state with the command to run', () => {
   const files = sitePages([])
-  assert.deepEqual(Object.keys(files).sort(), ['awf.html', 'evolution.html', 'index.html', 'method.html'])
+  assert.deepEqual(Object.keys(files).sort(), ['awf.html', 'evolution.html', 'index.html', 'method.html', 'plugins.html'])
   assert.match(files['index.html'], /No run recorded yet/)
   assert.match(files['index.html'], /report\.mjs .* --record/)
   assert.match(files['awf.html'], /No run recorded yet/)
@@ -221,6 +221,24 @@ test('the AWF page escapes values and refuses private ones', () => {
   assert.doesNotMatch(page, /<img/)
   assert.throws(() => awfPage(prRecord({ model: 'http://litellm.internal:4000/v1' })), /would publish/)
   assert.doesNotMatch(awfPage(prRecord({ secretNote: 'do-not-publish' })), /do-not-publish/)
+})
+
+const plugin = (row = {}) => ({
+  plugin: 'opencode-x',
+  date: '2026-12-24',
+  tables: [{ title: 'T', rows: [{ model: 'm', case: 'c', arm: 'a', trials: 5, passes: 4, calls: 60, refused: 3, seconds: 12, cost: 0.0012, ...row }] }],
+})
+
+test('the plugins page shows the counts, and a missing number as a dash', () => {
+  const page = sitePages([], [], [plugin()])['plugins.html']
+  for (const text of ['4/5', '3/60', '12 s', '$0.0012']) assert.ok(page.includes(text), text)
+  assert.ok(!sitePages([], [], [plugin({ cost: null })])['plugins.html'].includes('$0.0000'))
+  assert.match(sitePages([])['plugins.html'], /No plugin measured yet/)
+})
+
+test('the plugins page escapes values and refuses private ones', () => {
+  assert.ok(sitePages([], [], [plugin({ arm: '<b>x' })])['plugins.html'].includes('&lt;b&gt;x'))
+  assert.throws(() => sitePages([], [], [plugin({ arm: '/home/someone/x' })]), /would publish/)
 })
 
 test('writeSite writes the pages and what they load, with no outside resource', () => {

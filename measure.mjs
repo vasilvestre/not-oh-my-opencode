@@ -24,15 +24,18 @@ const EXPECTED = [
   'opencode-tool-guard',
 ]
 
+const DEFAULT_DB = join(homedir(), '.local/share/opencode/opencode.db')
 const DEFAULT_METRICS = join(homedir(), '.local/share/opencode/plugin-metrics.jsonl')
 
 function parseArgs(argv) {
-  const args = { metrics: process.env.OPENCODE_PLUGIN_LOG || DEFAULT_METRICS, lint: process.env.OPENCODE_LINT_REPORT || '', days: null }
+  const args = { metrics: process.env.OPENCODE_PLUGIN_LOG || DEFAULT_METRICS, lint: process.env.OPENCODE_LINT_REPORT || '', days: null, rollout: false, db: DEFAULT_DB }
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i]
     if (flag === '--metrics') args.metrics = argv[++i]
     else if (flag === '--lint') args.lint = argv[++i]
     else if (flag === '--days') args.days = Number(argv[++i])
+    else if (flag === '--rollout') args.rollout = true
+    else if (flag === '--db') args.db = argv[++i]
     else if (flag === '--help' || flag === '-h') args.help = true
     else throw new Error(`unknown argument: ${flag}`)
   }
@@ -41,11 +44,13 @@ function parseArgs(argv) {
 }
 
 function usage() {
-  return `Usage: node measure.mjs [--metrics <jsonl>] [--lint <report.json>] [--days <n>]
+  return `Usage: node measure.mjs [--metrics <jsonl>] [--lint <report.json>] [--days <n>] [--rollout [--db <opencode.db>]]
 
   --metrics  plugin metrics file (default $OPENCODE_PLUGIN_LOG or ${DEFAULT_METRICS})
   --lint     opencode-lint report.json (default $OPENCODE_LINT_REPORT, optional)
   --days     keep only events from the last n days
+  --rollout  compare the sessions with and without each plugin that has a rollout
+  --db       OpenCode database, opened read-only (default ${DEFAULT_DB})
 `
 }
 
@@ -150,7 +155,60 @@ export function renderLint(report) {
   return out
 }
 
-function main() {
+// One group per plugin, model and side of the draw. A session counts with its
+// subagents. The database has what OpenCode records for every session, so the
+// side without the plugin is measured the same way.
+export function compareRollout(lines, db) {
+  const drawn = new Map()
+  for (const e of lines) {
+    if (e.event === 'rollout' && e.root) drawn.set(`${e.plugin} ${e.sessionID}`, e)
+  }
+  const session = db.prepare('SELECT model, tokens_output AS output, cost FROM session_v2 WHERE id = ?')
+  const edits = db.prepare(`SELECT count(*) AS calls, coalesce(sum(json_extract(data, '$.state.status') = 'error'), 0) AS failed
+    FROM session_part WHERE session_id = ? AND type = 'tool'
+    AND json_extract(data, '$.name') IN ('edit', 'hashline_edit', 'write', 'patch')`)
+  const roots = new Map()
+  for (const e of drawn.values()) {
+    const row = session.get(e.sessionID)
+    if (!row) continue
+    const key = `${e.plugin} ${e.root}`
+    const root = roots.get(key) ?? { plugin: e.plugin, on: e.on, model: 'unknown', output: 0, cost: 0, calls: 0, failed: 0 }
+    if (e.sessionID === e.root && row.model) root.model = JSON.parse(row.model).id
+    const { calls, failed } = edits.get(e.sessionID)
+    root.output += row.output
+    root.cost += row.cost
+    root.calls += calls
+    root.failed += failed
+    roots.set(key, root)
+  }
+  const groups = new Map()
+  for (const root of roots.values()) {
+    const key = [root.plugin, root.model, root.on ? 'on' : 'off'].join(' ')
+    groups.set(key, [...(groups.get(key) ?? []), root])
+  }
+  return groups
+}
+
+const median = (values) => {
+  const s = [...values].sort((a, b) => a - b)
+  return (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2
+}
+
+export function renderRollout(groups) {
+  if (!groups.size) return ['Rollout: no session drawn yet. Set "rollout" and "log": true on a plugin.']
+  const out = ['Rollout: sessions with (on) and without (off) the plugin, medians per session']
+  for (const [key, roots] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
+    const total = (k) => roots.reduce((n, r) => n + r[k], 0)
+    const rate = total('calls') ? `${((100 * total('failed')) / total('calls')).toFixed(1)}%` : 'n/a'
+    out.push(
+      `  ${key}: ${roots.length} sessions, ${total('calls')} edits, ${rate} failed, ` +
+        `${Math.round(median(roots.map((r) => r.output)))} output tokens, $${median(roots.map((r) => r.cost)).toFixed(4)}`,
+    )
+  }
+  return out
+}
+
+async function main() {
   let args
   try {
     args = parseArgs(process.argv.slice(2))
@@ -163,6 +221,12 @@ function main() {
     return
   }
   const { lines, malformed, missing } = readMetrics(args.metrics, { days: args.days })
+  if (args.rollout) {
+    // Imported here: node:sqlite needs Node 22.5, the rest of the script does not.
+    const { DatabaseSync } = await import('node:sqlite')
+    console.log(renderRollout(compareRollout(lines, new DatabaseSync(args.db, { readOnly: true }))).join('\n'))
+    return
+  }
   console.log(renderMetrics(summarize(lines), { file: args.metrics, malformed, missing, total: lines.length }).join('\n'))
   if (args.lint) {
     let report

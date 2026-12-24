@@ -12,7 +12,7 @@ const THEME: str = "(function(){var d=document.documentElement,b=document.getEle
 
 fn shell(title: str, here: str, body: str) -> str {
     let nav = ""
-    for item in [("index.html", "Leaderboard"), ("evolution.html", "Evolution"), ("awf.html", "AWF"), ("method.html", "Method")] {
+    for item in [("index.html", "Leaderboard"), ("evolution.html", "Evolution"), ("plugins.html", "Plugins"), ("awf.html", "AWF"), ("method.html", "Method")] {
         let current = if item.0 == here { " aria-current='page'" } else { "" }
         nav.push("<a href='${item.0}'$current>${item.1}</a>")
     }
@@ -32,6 +32,10 @@ fn shell(title: str, here: str, body: str) -> str {
         out.push("<footer>Pull request bench: squash and rebase cases on a local GitHub. <a href='$REPO/tree/main/harness/bench/harbor/pr-bench'>Source</a></footer></body></html>\n")
         return out
     }
+    if here == "plugins.html" {
+        out.push("<footer>Each plugin keeps its bench in its own repository. Numbers: <a href='$REPO/blob/main/$TOOLS/results/plugins.json'>plugins.json</a></footer></body></html>\n")
+        return out
+    }
     out.push("<footer>A score covers a frozen subset of Terminal-Bench 2.1. It is <strong>not comparable with the official Terminal-Bench leaderboard</strong>, which runs every task. <a href='method.html'>How to read these numbers</a> · <a href='$REPO/tree/main/$TOOLS'>Source</a></footer>")
     out.push("</body></html>\n")
     out
@@ -43,10 +47,11 @@ fn empty_state() -> str {
     out
 }
 
-pub fn site(recs: Vec<Rec>, pr: Vec<PrRec>) -> Map<str, str> {
+pub fn site(recs: Vec<Rec>, pr: Vec<PrRec>, plugins: Vec<PlugRec>) -> Map<str, str> {
     let files: Map<str, str> = Map.new()
     let rows = rows_of(recs)
     files.insert("method.html", shell("Method", "method.html", METHOD))
+    files.insert("plugins.html", shell("Plugins", "plugins.html", plugins_page(plugins)))
     files.insert("awf.html", shell("AWF on pull requests", "awf.html", pr_page(pr)))
     if rows.is_empty() {
         files.insert("index.html", shell("Leaderboard", "index.html", empty_state()))
