@@ -1,6 +1,7 @@
 // Reads Harbor trial directories and computes the statistics the public
 // reports rely on. No model call, no network.
 
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -39,6 +40,52 @@ const readText = (file) => {
   } catch {
     return null
   }
+}
+
+// What a run was. pearl writes a run.json of its own; runs made before it
+// have ours. Both come out in the older shape. The series keeps its first name,
+// so new records rank beside the earlier ones.
+const bench = JSON.parse(fs.readFileSync(new URL('./bench.json', import.meta.url), 'utf8'))
+const short = (task) => task.replace(/^.*\//, '')
+export function readManifest(dir) {
+  const run = readJson(path.join(dir, 'run.json'))
+  if (!run?.pearl) return run
+  const arms = Object.keys(run.arms)
+  const [first] = Object.values(run.arms)
+  const tasks = [...new Set(arms.flatMap((arm) => Object.keys(run.arms[arm].tasks ?? {})))].sort()
+  const list = Object.keys(bench.tasks).find((name) => String(bench.tasks[name].map(short).sort()) === String(tasks))
+  const factorial = arms.every((arm) => arm.startsWith('factorial-'))
+  const harness = {}
+  for (const arm of arms) {
+    const [image, id] = Object.entries(run.arms[arm].images ?? {}).find(([name]) => name.startsWith('opencode-harness-bench:')) ?? []
+    if (image) harness[image.split(':')[1]] = { image, id: id.replace(/^sha256:/, '').slice(0, 12), ...imageLabels(id) }
+  }
+  return {
+    runId: path.basename(path.resolve(dir)),
+    suite: list === 'easy' ? 'tb21' : 'tb21-hard',
+    subset: factorial ? 'factorial' : list === 'easy' || list === 'hard' ? 'calibrate' : 'main',
+    taskSet: factorial && list ? null : list === 'short' ? { name: 'ablation', tasks } : list ? null : { name: `custom-${tasks.length}`, tasks },
+    tasks,
+    arms,
+    samples: run.samples,
+    model: first?.model ?? null,
+    opencodeVersion: first?.opencode ?? null,
+    harness,
+    startedAt: run.started_at,
+    finishedAt: run.finished_at,
+    plan: Array.from({ length: run.samples }, (_, i) => arms.map((arm) => ({ sample: i + 1, arm }))).flat(),
+  }
+}
+const labels = new Map()
+function imageLabels(id) {
+  if (!labels.has(id)) {
+    let found = {}
+    try {
+      found = JSON.parse(execFileSync('docker', ['image', 'inspect', '-f', '{{json .Config.Labels}}', id], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })) ?? {}
+    } catch {} // The image is gone: its ID still says which one it was.
+    labels.set(id, { commit: found['org.vasilvestre.harness.commit'] ?? null, content: found['org.vasilvestre.harness.content'] ?? null })
+  }
+  return labels.get(id)
 }
 
 // A trial directory holds result.json and an agent/ or verifier/ directory.

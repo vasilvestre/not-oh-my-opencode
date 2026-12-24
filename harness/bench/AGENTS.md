@@ -48,7 +48,7 @@ A local A/B benchmark that measures each OpenCode plugin and skill in this repos
 - `node harness/bench/resume-probe.mjs all` probes session resume.
 - `--run-dir` makes a run resumable: it skips a cell with `status: ok`.
 - Defaults come from `BENCH_MODEL`, `BENCH_TIMEOUT`, `BENCH_RETRIES`, `BENCH_RETRY_WAIT`, `BENCH_JOBS` and `OPENCODE_BIN`.
-- CI runs `harbor/sync-control.mjs --check`, `harbor/public/make-jobs.mjs --check` and `harbor/public/selftest.mjs`. It runs no live model run.
+- CI runs `harbor/sync-control.mjs --check` and `harbor/public/selftest.mjs`. It runs no live model run.
 - A run directory holds `cells.jsonl` and debug config dumps that can include your provider block. Never print them.
 
 ## ANTI-PATTERNS

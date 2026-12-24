@@ -20,6 +20,7 @@ import {
   pairedBootstrap,
   parsePrice,
   parseTrial,
+  readManifest,
   passDelta,
   quantile,
   tokenRatio,
@@ -56,9 +57,8 @@ if (trials.length === 0) {
 // one level up.
 const manifests = roots.map((r) => {
   for (const dir of [r, path.dirname(path.resolve(r))]) {
-    try {
-      return JSON.parse(fs.readFileSync(path.join(dir, 'run.json'), 'utf8'))
-    } catch {}
+    const manifest = readManifest(dir)
+    if (manifest) return manifest
   }
   return null
 })
@@ -190,7 +190,7 @@ const record = {
   opencodeVersion: manifests.find(Boolean)?.opencodeVersion ?? null,
   baseline,
   margin,
-  // Which harness each versioned arm ran, from run.mjs: image ID, commit and
+  // Which harness each versioned arm ran, from the run record: image ID, commit and
   // content hash per version.
   harness: Object.assign({}, ...manifests.map((m) => m?.harness ?? {})),
   price,

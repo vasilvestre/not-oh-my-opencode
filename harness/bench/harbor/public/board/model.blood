@@ -189,7 +189,7 @@ pub fn Rec.slug(r: Rec) -> str {
     s
 }
 
-/// Suite and subset. `run.mjs --tasks a,b` names every list by its length only, so a custom
+/// Suite and subset. A run on tasks named one by one is called by their number only, so a custom
 /// list is spelled out: two different lists are two different exams.
 pub fn Rec.group(r: Rec) -> str {
     let g = "${r.suite.clone() ?? "?"} / ${r.subset.clone() ?? "?"}"

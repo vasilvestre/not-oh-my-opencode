@@ -1,0 +1,241 @@
+{
+  "base": {
+    "jobs_dir": "harness/bench/harbor/jobs/public",
+    "agents": [
+      {
+        "name": "opencode-v2",
+        "model_name": "litellm/muse-ember-1.1",
+        "kwargs": {
+          "version": "2.6.3",
+          "disable_web_search": true,
+          "opencode_config": {
+            "permissions": [
+              { "action": "read", "resource": "*", "effect": "allow" },
+              { "action": "glob", "resource": "*", "effect": "allow" },
+              { "action": "grep", "resource": "*", "effect": "allow" },
+              { "action": "list", "resource": "*", "effect": "allow" },
+              { "action": "edit", "resource": "*", "effect": "allow" },
+              { "action": "write", "resource": "*", "effect": "allow" },
+              { "action": "shell", "resource": "*", "effect": "allow" },
+              { "action": "mcp.use", "resource": "*", "effect": "allow" }
+            ],
+            "policies": [{"action": "mcp.use", "resource": "*", "effect": "allow"}],
+            "providers": {
+              "litellm": {
+                "package": "@opencode/ai/providers/openai-compatible",
+                "settings": { "baseURL": "https://dots-perso.taild8ab20.ts.net", "apiKey": "{env:LITELLM_API_KEY}" },
+                "models": {
+                  "deepseek-flash": {
+                    "name": "deepseek-flash (liteLLM quota rotation)",
+                    "modelID": "deepseek-flash",
+                    "capabilities": {
+                      "tools": true,
+                      "temperature": true,
+                      "input": ["text", "image"],
+                      "output": ["text"],
+                      "reasoning": { "supported": true, "effort": ["low", "high", "max"] }
+                    },
+                    "limit": { "context": 600000, "output": 384000 }
+                  },
+                  "muse-ember-1.1": {
+                    "name": "muse-ember-1.1 (OpenKodo via LiteLLM)",
+                    "modelID": "muse-ember-1.1",
+                    "capabilities": {
+                      "tools": true,
+                      "temperature": true,
+                      "input": ["text", "image"],
+                      "output": ["text"],
+                      "reasoning": { "supported": true, "effort": ["low", "high", "max"] }
+                    },
+                    "limit": { "context": 1048576, "output": 524288 }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "env": { "LITELLM_API_KEY": "${LITELLM_API_KEY}" }
+      }
+    ],
+    "datasets": [
+      {
+        "name": "terminal-bench/terminal-bench-2-1",
+        "ref": "sha256:7d7bdc1cbedad549fc1140404bd4dc45e5fd0ea7c4186773687d177ad3a0699a"
+      }
+    ],
+    "environment": {
+      "mounts": [
+        {
+          "type": "image",
+          "source": "ghcr.io/astral-sh/uv:0.9.5",
+          "target": "/usr/local/bin/uv",
+          "read_only": true,
+          "image": { "subpath": "uv" }
+        },
+        {
+          "type": "image",
+          "source": "ghcr.io/astral-sh/uv:0.9.5",
+          "target": "/usr/local/bin/uvx",
+          "read_only": true,
+          "image": { "subpath": "uvx" }
+        }
+      ],
+      "extra_docker_compose": ["harness/bench/harbor/public/litellm-hosts.yaml", "harness/bench/harbor/public/ready-images.yaml"]
+    }
+  },
+  "arms": {
+    "bare": {},
+    "harness-0.3.9": {
+      "agents": [
+        {
+          "skills": ["./harness/bench/harbor/.skills/0.3.9"],
+          "kwargs": {
+            "opencode_config": {
+              "plugins": [{"package": "/opt/opencode-harness", "options": {"log": "/logs/agent/harness-metrics.jsonl", "disabled": ["awf"]}}]
+            }
+          }
+        }
+      ],
+      "environment": {
+        "mounts": [
+          {
+            "type": "image",
+            "source": "ghcr.io/astral-sh/uv:0.9.5",
+            "target": "/usr/local/bin/uv",
+            "read_only": true,
+            "image": { "subpath": "uv" }
+          },
+          {
+            "type": "image",
+            "source": "ghcr.io/astral-sh/uv:0.9.5",
+            "target": "/usr/local/bin/uvx",
+            "read_only": true,
+            "image": { "subpath": "uvx" }
+          },
+          {
+            "type": "image",
+            "source": "opencode-harness-bench:0.3.9",
+            "target": "/opt/opencode-harness",
+            "read_only": true,
+            "image": { "subpath": "opt/opencode-harness" }
+          },
+          {
+            "type": "image",
+            "source": "opencode-harness-bench:0.3.9",
+            "target": "/opt/awf",
+            "read_only": true,
+            "image": { "subpath": "opt/awf" }
+          },
+          {
+            "type": "image",
+            "source": "opencode-harness-bench:0.3.9",
+            "target": "/opt/opencode-dots",
+            "read_only": true,
+            "image": { "subpath": "opt/opencode-dots" }
+          },
+          {
+            "type": "image",
+            "source": "opencode-harness-bench:0.3.9",
+            "target": "/usr/local/sbin",
+            "read_only": true,
+            "image": { "subpath": "opt/harness-bin" }
+          }
+        ]
+      }
+    }
+  },
+  "tasks": {
+    "short": [
+      "terminal-bench/break-filter-js-from-html",
+      "terminal-bench/sparql-university",
+      "terminal-bench/bn-fit-modify",
+      "terminal-bench/feal-differential-cryptanalysis",
+      "terminal-bench/password-recovery",
+      "terminal-bench/write-compressor",
+      "terminal-bench/feal-linear-cryptanalysis",
+      "terminal-bench/circuit-fibsqrt",
+      "terminal-bench/adaptive-rejection-sampler",
+      "terminal-bench/model-extraction-relu-logits"
+    ],
+    "full": [
+      "terminal-bench/adaptive-rejection-sampler",
+      "terminal-bench/bn-fit-modify",
+      "terminal-bench/break-filter-js-from-html",
+      "terminal-bench/circuit-fibsqrt",
+      "terminal-bench/configure-git-webserver",
+      "terminal-bench/crack-7z-hash",
+      "terminal-bench/dna-assembly",
+      "terminal-bench/feal-differential-cryptanalysis",
+      "terminal-bench/feal-linear-cryptanalysis",
+      "terminal-bench/fix-ocaml-gc",
+      "terminal-bench/gcode-to-text",
+      "terminal-bench/largest-eigenval",
+      "terminal-bench/llm-inference-batching-scheduler",
+      "terminal-bench/model-extraction-relu-logits",
+      "terminal-bench/password-recovery",
+      "terminal-bench/path-tracing",
+      "terminal-bench/path-tracing-reverse",
+      "terminal-bench/regex-chess",
+      "terminal-bench/sparql-university",
+      "terminal-bench/video-processing",
+      "terminal-bench/winning-avg-corewars",
+      "terminal-bench/write-compressor"
+    ],
+    "hard": [
+      "terminal-bench/adaptive-rejection-sampler",
+      "terminal-bench/bn-fit-modify",
+      "terminal-bench/break-filter-js-from-html",
+      "terminal-bench/circuit-fibsqrt",
+      "terminal-bench/configure-git-webserver",
+      "terminal-bench/crack-7z-hash",
+      "terminal-bench/dna-assembly",
+      "terminal-bench/feal-differential-cryptanalysis",
+      "terminal-bench/feal-linear-cryptanalysis",
+      "terminal-bench/fix-ocaml-gc",
+      "terminal-bench/gcode-to-text",
+      "terminal-bench/largest-eigenval",
+      "terminal-bench/llm-inference-batching-scheduler",
+      "terminal-bench/make-doom-for-mips",
+      "terminal-bench/make-mips-interpreter",
+      "terminal-bench/model-extraction-relu-logits",
+      "terminal-bench/password-recovery",
+      "terminal-bench/path-tracing",
+      "terminal-bench/path-tracing-reverse",
+      "terminal-bench/regex-chess",
+      "terminal-bench/sparql-university",
+      "terminal-bench/video-processing",
+      "terminal-bench/winning-avg-corewars",
+      "terminal-bench/write-compressor"
+    ],
+    "easy": [
+      "terminal-bench/build-cython-ext",
+      "terminal-bench/cancel-async-tasks",
+      "terminal-bench/cobol-modernization",
+      "terminal-bench/constraints-scheduling",
+      "terminal-bench/custom-memory-heap-crash",
+      "terminal-bench/db-wal-recovery",
+      "terminal-bench/extract-elf",
+      "terminal-bench/fix-code-vulnerability",
+      "terminal-bench/fix-git",
+      "terminal-bench/git-leak-recovery",
+      "terminal-bench/git-multibranch",
+      "terminal-bench/headless-terminal",
+      "terminal-bench/kv-store-grpc",
+      "terminal-bench/large-scale-text-editing",
+      "terminal-bench/log-summary-date-ranges",
+      "terminal-bench/merge-diff-arc-agi-task",
+      "terminal-bench/multi-source-data-merger",
+      "terminal-bench/nginx-request-logging",
+      "terminal-bench/polyglot-c-py",
+      "terminal-bench/polyglot-rust-c",
+      "terminal-bench/pypi-server",
+      "terminal-bench/query-optimize",
+      "terminal-bench/regex-log",
+      "terminal-bench/sanitize-git-repo",
+      "terminal-bench/schemelike-metacircular-eval",
+      "terminal-bench/sqlite-db-truncate"
+    ]
+  },
+  "samples": 5,
+  "slots": 8
+}

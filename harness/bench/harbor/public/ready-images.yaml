@@ -1,4 +1,5 @@
-# Starts each trial from the image ready-images.mjs built for its task.
+# The images the reference run started from, one per task, with OpenCode already
+# installed. pearl prepares its own image for a task that has none here.
 services:
   main:
     image: opencode-bench-ready/${PREBUILT_IMAGE_NAME}

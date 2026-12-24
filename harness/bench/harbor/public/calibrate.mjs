@@ -14,21 +14,20 @@
 //   dominate the budget and the means, like one 12M-token trial.
 //
 // Usage:
-//   node harness/bench/harbor/public/calibrate.mjs <suite> <run-dir>...
+//   node harness/bench/harbor/public/calibrate.mjs <hard|easy> <run-dir>...
 //        [--mode cost|headroom] [--max-input 4000000] [--min 0.2] [--max 0.8]
-//        [--arms 3] [--write]
+//        [--arms 3]
 //
-// --arms only sizes the budget estimate of the main run. --write stores the
-// frozen list in suites.json and regenerates the jobs. Freeze once, then leave
-// the list alone: changing it breaks comparison with every earlier record.
+// The first argument is a list of bench.json, the pool. --arms only sizes the
+// budget estimate of the main run. It prints the list to paste as `full` in
+// bench.json. Freeze once, then leave the list alone: changing it breaks
+// comparison with every earlier record.
 
-import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
-import path from 'node:path'
 import { findTrials, groupBy, parseTrial, quantile } from './lib.mjs'
 
-const HERE = path.dirname(new URL(import.meta.url).pathname)
-const SPEC = process.env.PUBLIC_SUITES ?? path.join(HERE, 'suites.json')
+const bench = JSON.parse(fs.readFileSync(process.env.PUBLIC_BENCH ?? new URL('./bench.json', import.meta.url), 'utf8'))
+const CALIBRATION_SAMPLES = 3
 const args = process.argv.slice(2)
 const VALUE_FLAGS = ['--min', '--max', '--mode', '--max-input', '--arms']
 const flag = (name, fallback) => {
@@ -36,12 +35,11 @@ const flag = (name, fallback) => {
   return i >= 0 ? args[i + 1] : fallback
 }
 const positional = args.filter((a, i) => !a.startsWith('--') && !VALUE_FLAGS.includes(args[i - 1]))
-const [suiteName, ...roots] = positional
-const spec = JSON.parse(fs.readFileSync(SPEC, 'utf8'))
-const suite = spec.suites[suiteName]
+const [listName, ...roots] = positional
+const pool = bench.tasks[listName]
 const mode = flag('--mode', 'cost')
-if (!suite || roots.length === 0 || !['cost', 'headroom'].includes(mode)) {
-  console.error('usage: calibrate.mjs <suite> <run-dir>... [--mode cost|headroom] [--max-input N] [--min 0.2] [--max 0.8] [--arms 3] [--write]')
+if (!pool || roots.length === 0 || !['cost', 'headroom'].includes(mode)) {
+  console.error('usage: calibrate.mjs <hard|easy> <run-dir>... [--mode cost|headroom] [--max-input N] [--min 0.2] [--max 0.8] [--arms 3]')
   process.exit(2)
 }
 const min = Number(flag('--min', 0.2))
@@ -60,10 +58,12 @@ const byTask = groupBy(
 
 const k = (n) => (n === null || !Number.isFinite(n) ? '–' : n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : `${Math.round(n / 1e3)}k`)
 
-const rows = suite.pool.map((task) => {
+const rows = pool.map((full) => {
+  const task = full.replace(/^.*\//, '')
   const list = byTask.get(task) ?? []
   const passes = list.filter((t) => t.pass).length
   return {
+    full,
     task,
     passes,
     n: list.length,
@@ -74,7 +74,7 @@ const rows = suite.pool.map((task) => {
     ),
   }
 })
-const missing = rows.filter((r) => r.n < suite.calibrationSamples)
+const missing = rows.filter((r) => r.n < CALIBRATION_SAMPLES)
 const tooBig = (r) => Number.isFinite(r.input) && r.input > maxInput
 const headroom = (r) => r.n > 0 && r.rate > 0 && r.rate < 1 && r.rate >= min && r.rate <= max
 const frozen = rows.filter((r) => r.n > 0 && !tooBig(r) && (mode === 'cost' || headroom(r)))
@@ -95,28 +95,16 @@ for (const r of rows) {
 }
 
 const sometimes = frozen.filter((r) => r.rate > 0 && r.rate < 1).length
-const budget = frozen.reduce((total, r) => total + (r.input ?? 0), 0) * suite.samples * arms
+const budget = frozen.reduce((total, r) => total + (r.input ?? 0), 0) * bench.samples * arms
 console.log(
   `\n${mode} mode: ${frozen.length} task(s) frozen, ${sometimes} with headroom. ` +
-    `Main run estimate: ${suite.samples} samples × ${arms} arms ≈ ${k(budget)} input tokens at plain OpenCode's medians; harness arms send more.`,
+    `Main run estimate: ${bench.samples} samples × ${arms} arms ≈ ${k(budget)} input tokens at plain OpenCode's medians; harness arms send more.`,
 )
 if (missing.length) {
-  console.log(`${missing.length} task(s) have fewer than ${suite.calibrationSamples} scored trials: ${missing.map((r) => r.task).join(', ')}.`)
+  console.log(`${missing.length} task(s) have fewer than ${CALIBRATION_SAMPLES} scored trials: ${missing.map((r) => r.task).join(', ')}.`)
 }
 if (mode === 'headroom' && frozen.length < 8) {
   console.log('Fewer than 8 tasks with headroom: a pass-rate gain will not be measurable. Use --mode cost, or a weaker model.')
 }
 
-if (args.includes('--write')) {
-  if (missing.length) {
-    console.error('calibrate.mjs: not writing, some tasks lack calibration trials')
-    process.exit(1)
-  }
-  suite.frozen = frozen.map((r) => r.task)
-  // An ablation list must stay inside the frozen list.
-  if (Array.isArray(suite.ablation)) suite.ablation = suite.ablation.filter((t) => suite.frozen.includes(t))
-  suite.frozenBy = { mode, maxInput, ...(mode === 'headroom' ? { min, max } : {}) }
-  fs.writeFileSync(SPEC, `${JSON.stringify(spec, null, 2)}\n`)
-  if (!process.env.PUBLIC_SUITES) execFileSync(process.execPath, [path.join(HERE, 'make-jobs.mjs')], { stdio: 'inherit' })
-  console.log(`calibrate.mjs: froze ${suite.frozen.length} task(s) in suites.json`)
-}
+console.log(`\n"full": ${JSON.stringify(frozen.map((r) => r.full), null, 2)}`)

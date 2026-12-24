@@ -150,7 +150,7 @@ for (const factor of factorNames) {
   lines.push(`| ${factor} | ${tok(r.firstRequest)} | ${ratio(r.input)} | ${price ? `${ratio(r.cost)} | ` : ''}${pts(r.pass)} | ${reading(r)} |`)
 }
 lines.push('')
-lines.push('A switch that costs more with no score gain is a candidate to drop. Check the winner on the frozen list with `run.mjs <suite> main` before adopting it.')
+lines.push('A switch that costs more with no score gain is a candidate to drop. Check the winner on the `full` list of `bench.json` before adopting it.')
 console.log(lines.join('\n'))
 
 // Keep the arm-to-switch table next to the run, for later reading.

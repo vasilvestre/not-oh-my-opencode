@@ -33,12 +33,13 @@ public/                         Terminal-Bench 2.1 public suites
 | `suite/` | `tasks`, `tasks-hard`, `tasks-long`, `tasks-review`, generated `-noawf` copies, job YAMLs |
 | `bench-pack/`, `review-gap-pack/` | AWF workflow packs |
 | `public/` | Terminal-Bench 2.1 public suites; see `public/README.md` |
-| `public/run.mjs`, `calibrate.mjs`, `report.mjs`, `effects.mjs`, `leaderboard.mjs`, `lib.mjs` | Public suite run, freeze, report, factorial effects, ranking, shared parsing |
-| `public/suites.json` | Source for `jobs/*.json` via `make-jobs.mjs` |
+| `public/calibrate.mjs`, `report.mjs`, `effects.mjs`, `leaderboard.mjs`, `lib.mjs` | Public suite freeze, report, factorial effects, ranking, shared parsing |
+| `public/bench.json` | Model, arms, task lists and sizes of the public suites, read by pearl |
+| `public/factorial.mjs` | Writes the 16-arm factorial suite from `bench.json` |
 | `public/selftest.mjs` | Checks the public tooling on synthetic trials |
 | `public/results/history.jsonl` | One line per recorded report |
 | `public/board.mjs`, `public/board/` | Benchmark pages and leaderboard tables, in Blood, compiled to `board.wasm` |
-| `public/live.mjs` | Local pages that follow runs in progress; read only, never published |
+| `public/live.mjs` | Local pages for pull request runs and for the analysis of an ended run; read only, never published |
 
 ## CONVENTIONS
 
@@ -47,10 +48,9 @@ public/                         Terminal-Bench 2.1 public suites
 - Provide the host tools under `$HOME`: `awf`, `rtk`, `gh`, the workflow packs, and `opencode-dots`. `build.sh` accepts path overrides.
 - The build copies no `.env` and fails if the staged context holds one.
 - Harbor smoke and suite runs need `OPENCODE_API_KEY`. `--prepare-only`, `--dry-run`, and `--print-config` need only a placeholder.
-- After you start `public/run.mjs`, start `node harness/bench/harbor/public/live.mjs` in the background, unless it already answers on port 8790. Give the user `http://127.0.0.1:8790/run/<run-id>`.
+- After you start a public run, start `pearl view harness/bench/harbor/jobs/public` in the background, unless it already answers on port 8791. Give the user `http://127.0.0.1:8791/<run-id>`.
 - Edit an AWF suite, then run `node harness/bench/harbor/sync-control.mjs` to regenerate its `*-noawf` copy.
-- Edit `public/suites.json`, then run `node harness/bench/harbor/public/make-jobs.mjs` to rewrite `public/jobs/*.json`.
-- Run these CI checks before you commit: `node harness/bench/harbor/sync-control.mjs --check`, `node harness/bench/harbor/public/make-jobs.mjs --check`, `node harness/bench/harbor/public/selftest.mjs`.
+- Run these CI checks before you commit: `node harness/bench/harbor/sync-control.mjs --check`, `node harness/bench/harbor/public/selftest.mjs`.
 - Edit `public/board/*.blood`, then run `public/board/build.sh` and commit `board.wasm` and `board.sum` with the source. `public/board.test.mjs` fails when they differ.
 - Git ignores `.build-context/` and the harbor `jobs/` directory. Run artifacts belong there, never in Git.
 
@@ -58,7 +58,6 @@ public/                         Terminal-Bench 2.1 public suites
 
 - **A made-up record in `public/results/history.jsonl`.** The site publishes it. Tests build their own synthetic records.
 - **Hand-editing a `*-noawf` suite.** Edit the AWF suite and run `sync-control.mjs`. The two arms may differ only in the `docker_image` line.
-- **Hand-editing `public/jobs/*.json`.** Edit `public/suites.json` and run `make-jobs.mjs`. CI fails on drift.
 - **Committing `.build-context/` or harbor `jobs/`.** Both hold build context and run artifacts, and both stay ignored.
 - **Staging a `.env` file.** `build.sh` fails when the build context holds one.
 - **Expecting `verify-image.sh`, `verify-suite.sh` or `public/selftest.mjs` to call a model.** They run offline; Harbor trials need `OPENCODE_API_KEY`.

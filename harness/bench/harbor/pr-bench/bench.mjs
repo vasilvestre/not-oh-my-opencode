@@ -20,7 +20,7 @@ const HERE = path.dirname(new URL(import.meta.url).pathname)
 const ROOT = path.resolve(HERE, '../../../..')
 const REL = path.relative(ROOT, HERE)
 const JOBS = 'harness/bench/harbor/jobs/pr'
-const spec = JSON.parse(fs.readFileSync(path.join(HERE, '../public/suites.json'), 'utf8'))
+const [{ model_name: MODEL, kwargs }] = JSON.parse(fs.readFileSync(path.join(HERE, '../public/bench.json'), 'utf8')).base.agents
 const [command, ...args] = process.argv.slice(2)
 const flag = (name, fallback) => {
   const at = args.indexOf(`--${name}`)
@@ -164,11 +164,10 @@ function check() {
 // --------------------------------------------------------------------- run
 
 function jobFor(arm, scenarios, model, concurrency) {
-  const providers = spec.providers
+  const { providers } = kwargs.opencode_config
   const names = [...new Set([...JSON.stringify(providers ?? {}).matchAll(/\{env:([A-Z0-9_]+)\}/g)].map((m) => m[1]))]
   const required = names.length ? names : ['OPENCODE_API_KEY']
   for (const name of required) if (!process.env[name]) die(`set ${name} first`)
-  const compose = (spec.extraDockerCompose ?? []).filter((file) => fs.existsSync(path.join(ROOT, file)))
   return {
     schema_version: 2,
     jobs_dir: JOBS,
@@ -194,7 +193,7 @@ function jobFor(arm, scenarios, model, concurrency) {
         env: { ...Object.fromEntries(required.map((name) => [name, `\${${name}}`])), BENCH_ARM: arm },
       },
     ],
-    ...(compose.length ? { environment: { extra_docker_compose: compose } } : {}),
+    environment: { extra_docker_compose: ['harness/bench/harbor/public/litellm-hosts.yaml'] },
     tasks: scenarios.map((scenario) => ({ path: `${REL}/tasks/${scenario}` })),
   }
 }
@@ -204,7 +203,7 @@ function run() {
   const arms = flag('arms', Object.keys(ARMS).join(',')).split(',')
   const scenarios = flag('scenarios', known.join(',')).split(',')
   const samples = Number(flag('samples', 5))
-  const model = flag('model', spec.model)
+  const model = flag('model', MODEL)
   for (const arm of arms) if (!(arm in ARMS)) die(`unknown arm ${arm}: ${Object.keys(ARMS).join(', ')}`)
   for (const name of scenarios) if (!known.includes(name)) die(`unknown scenario ${name}: ${known.join(', ')}`)
   if (!Number.isInteger(samples) || samples < 1) die('--samples must be a positive integer')

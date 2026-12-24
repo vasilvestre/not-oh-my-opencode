@@ -6,24 +6,25 @@
 #   - the image mounts of the bench image work on this Docker;
 #   - awf, rtk, rg, gh, uv and uvx run against the task image's libc;
 #   - the harness plugin directory is readable.
-# Usage: harness/bench/harbor/public/check-images.sh [suite] [task...]
+# Usage: harness/bench/harbor/public/check-images.sh [list of bench.json] [task...]
+# The tasks must be in Harbor's cache: harbor download terminal-bench/<task> --cache
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SUITE="${1:-tb21}"
+LIST="${1:-short}"
 shift || true
 
 command -v docker >/dev/null 2>&1 || { echo "check-images: docker is not on PATH" >&2; exit 1; }
 command -v node >/dev/null 2>&1 || { echo "check-images: node is not on PATH" >&2; exit 1; }
 
-# The newest harness version by default; BUNDLE picks another image.
-BUNDLE="${BUNDLE:-$(node -p "const s = require('$HERE/suites.json'); s.bundleRepository + ':' + s.harnessVersions.at(-1)")}"
+# The harness image of bench.json by default; BUNDLE picks another one.
+BUNDLE="${BUNDLE:-$(node -p "JSON.stringify(require('$HERE/bench.json').arms).match(/opencode-harness-bench:[\w.-]+/)[0]")}"
 docker image inspect "$BUNDLE" >/dev/null 2>&1 || { echo "check-images: missing $BUNDLE, run build.sh first, or tag an existing bench image with that version" >&2; exit 1; }
 
 if [ "$#" -gt 0 ]; then
   tasks=("$@")
 else
-  mapfile -t tasks < <(node -e "const s=require('$HERE/suites.json').suites['$SUITE']; for (const t of s.pool) console.log(t)")
+  mapfile -t tasks < <(node -e "for (const t of require('$HERE/bench.json').tasks['$LIST']) console.log(t.split('/').pop())")
 fi
 
 UV_IMAGE=ghcr.io/astral-sh/uv:0.9.5
@@ -55,9 +56,9 @@ echo ok'
 
 failed=0
 for task in "${tasks[@]}"; do
-  image="$(node -p "require('$HERE/suites.json').suites['$SUITE'].images['$task'] ?? ''")"
+  image="$(sed -n 's/^docker_image *= *"\(.*\)"/\1/p' "$HOME/.cache/harbor/tasks/packages/terminal-bench/$task"/*/task.toml 2>/dev/null | head -1)"
   if [ -z "$image" ]; then
-    printf '%-32s no image in suites.json\n' "$task"; failed=1; continue
+    printf '%-32s not in the Harbor cache\n' "$task"; failed=1; continue
   fi
   docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null
   # The bundle hides whatever the image keeps in /usr/local/sbin.
