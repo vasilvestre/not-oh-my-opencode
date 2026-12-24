@@ -1,4 +1,5 @@
-/* Colours and header follow the product page, site/build.mjs. */
+/* Colours, font and header follow the product page, site/build.mjs. */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 :root {
   color-scheme: light dark;
   --bg: light-dark(#fffce8, #131127);
@@ -34,7 +35,26 @@ header small { display: block; color: inherit; font-size: 13px; font-weight: 400
 header .muted { color: inherit; }
 nav a { padding: 4px 0; border-bottom: 2px solid transparent; }
 nav a:hover, nav a[aria-current] { border-color: currentColor; }
-nav.site { border-left: 1px solid rgb(255 252 232 / .4); padding-left: 18px; }
+header.site { display: block; position: sticky; top: 0; z-index: 5; padding: 0; background: var(--from); }
+.top { display: flex; align-items: center; gap: 18px; max-width: 1200px; height: 68px; margin: 0 auto; padding: 0 24px; }
+.site .home { white-space: nowrap; }
+.site nav a { padding: 6px 9px; line-height: 24px; border: 0; text-underline-offset: .35em; text-decoration-thickness: 2px; }
+.site nav a:hover, .site nav a[aria-current] { text-decoration: underline; }
+.sections { flex-wrap: nowrap; align-items: center; gap: 2px; }
+.sections .away { margin-left: 9px; border-left: 1px solid rgb(255 252 232 / .4) !important; padding-left: 18px !important; }
+.actions { display: flex; gap: 8px; }
+.actions > a, .actions > button, .menu summary { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 2px solid var(--cream); border-radius: 10px 0; cursor: pointer; list-style: none; }
+.actions > button[hidden] { display: none; }
+.actions > a:hover, .actions > button:hover, .menu summary:hover { background: var(--cream); color: #3f37a6; }
+.actions svg { width: 17px; height: 17px; }
+.menu summary::-webkit-details-marker, .menu, .sun, [data-theme='dark'] .moon { display: none; }
+[data-theme='dark'] .sun { display: block; }
+.menu { margin: 0; }
+.menu nav { position: absolute; inset: 100% 0 auto; flex-direction: column; padding: 8px 18px 14px; background: var(--from); border-top: 1px solid rgb(255 252 232 / .4); }
+.tabs ~ main, .tabs ~ footer { max-width: 1200px; padding-inline: 24px; }
+.tabs { gap: 4px 22px; padding: 6px max(24px, calc(50% - 576px)) 10px; background: linear-gradient(var(--from), var(--to)); color: var(--cream); }
+.tabs a { color: inherit; text-decoration: none; }
+.tabs :focus-visible { outline-color: var(--cream); }
 footer { margin-top: 40px; padding-block: 16px 32px; border-top: 1px solid var(--line); color: var(--muted); }
 h1, h2 { letter-spacing: -.02em; line-height: 1.2; }
 h1 { font-size: 30px; font-weight: 800; margin: 32px 0 8px; overflow-wrap: anywhere; }
@@ -142,11 +162,23 @@ header button { font: inherit; font-size: 13px; color: inherit; background: tran
 
 @media (max-width: 640px) {
   header, main, footer { padding-inline: 12px; }
-  header .home { flex-basis: 100%; }
-  nav.site { border: 0; padding: 0; }
+
   dl { grid-template-columns: 1fr; gap: 0; }
   dd { margin-bottom: 8px; }
   .forest tr { display: grid; padding: 6px 0; border-bottom: 1px solid var(--line); }
   .forest td, .forest th { border: 0; padding: 2px 0; white-space: normal; }
   .forest .plot { width: 100%; }
+}
+@media (max-width: 1140px) {
+  .sections { display: none; }
+  .menu { display: block; }
+}
+@media (max-width: 420px) {
+  .top { padding: 0 16px; gap: 10px; }
+  .tabs { padding-inline: 16px; }
+  .tabs ~ main, .tabs ~ footer { padding-inline: 16px; }
+  .site .home { gap: 8px; font-size: 14px; }
+  .site small { font-size: 12px; }
+  .site .hat { width: 30px; height: 30px; }
+  .actions { gap: 6px; }
 }

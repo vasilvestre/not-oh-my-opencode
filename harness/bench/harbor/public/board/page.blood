@@ -3,6 +3,12 @@ namespace board
 
 const REPO: str = "https://github.com/vasilvestre/not-oh-my-opencode"
 const TOOLS: str = "harness/bench/harbor/public"
+const SECTIONS: Vec<(str, str)> = [("install", "Install"), ("plugins", "Plugins"), ("agents", "Agents"), ("commands", "Commands"), ("skills", "Skills"), ("instructions", "Instructions")]
+const MOON: str = "<svg class='moon' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z'/></svg>"
+const SUN: str = "<svg class='sun' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><circle cx='12' cy='12' r='4'/><path d='M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41'/></svg>"
+const MENU: str = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M4 7h16M4 12h16M4 17h16'/></svg>"
+const GITHUB: str = "<svg viewBox='0 0 24 24' fill='currentColor' aria-hidden='true'><path d='M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.36-3.87-1.36-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.04 1.78 2.72 1.27 3.38.97.1-.75.4-1.27.73-1.56-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .96-.31 3.15 1.18a10.9 10.9 0 0 1 5.74 0c2.18-1.49 3.14-1.18 3.14-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.13v3.16c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z'/></svg>"
+const THEME: str = "(function(){var d=document.documentElement,b=document.getElementById('theme');b.hidden=false;b.onclick=function(){d.dataset.theme=d.dataset.theme==='dark'?'light':'dark';try{localStorage.setItem('theme',d.dataset.theme)}catch(e){}}})()"
 
 fn shell(title: str, here: str, body: str) -> str {
     let nav = ""
@@ -12,9 +18,15 @@ fn shell(title: str, here: str, body: str) -> str {
     }
     let out = "<!doctype html>\n<html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'>"
     out.push("<title>${esc(title)} · harness benchmarks</title><meta name='description' content='Benchmarks of plain OpenCode against the harness, with 95% intervals.'>")
-    out.push("<link rel='icon' type='image/svg+xml' href='../bob.svg'><script>try{var t=localStorage.getItem('theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script>")
+    out.push("<link rel='icon' type='image/svg+xml' href='../bob.svg'><script>(function(){var t;try{t=localStorage.getItem('theme')}catch(e){}if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t})()</script>")
     out.push("<link rel='stylesheet' href='style.css'></head><body><a class='skip' href='#main'>Skip to content</a>")
-    out.push("<header><a class='home' href='../'><span class='hat'></span><span><small>Valentin Silvestre</small>not-oh-my-opencode</span></a><nav aria-label='Benchmark pages'>$nav</nav><nav class='site' aria-label='Site'><a href='../../projects'>Projects</a><a href='../../blog'>Blog</a><a href='$REPO'>GitHub</a></nav></header>")
+    // The header of the product page, site/build.mjs, so nothing moves between the two.
+    let links = ""
+    for item in SECTIONS { links.push("<a href='../#${item.0}'>${item.1}</a>") }
+    links.push("<a href='index.html' aria-current='true'>Benchmarks</a><a class='away' href='../../projects'>Projects</a><a href='../../blog'>Blog</a>")
+    out.push("<header class='site'><div class='top'><a class='home' href='../'><span class='hat'></span><span><small>Valentin Silvestre</small>not-oh-my-opencode</span></a><nav class='sections' aria-label='Sections'>$links</nav>")
+    out.push("<div class='actions'><button type='button' id='theme' hidden aria-label='Toggle color theme'>$MOON$SUN</button><a href='$REPO' aria-label='Source on GitHub'>$GITHUB</a><details class='menu'><summary aria-label='Menu'>$MENU</summary><nav aria-label='Sections'>$links</nav></details></div></div></header>")
+    out.push("<script>$THEME</script><nav class='tabs' aria-label='Benchmark pages'>$nav</nav>")
     out.push("<main id='main'><h1>${esc(title)}</h1>$body</main>")
     if here == "awf.html" {
         out.push("<footer>Pull request bench: squash and rebase cases on a local GitHub. <a href='$REPO/tree/main/harness/bench/harbor/pr-bench'>Source</a></footer></body></html>\n")
