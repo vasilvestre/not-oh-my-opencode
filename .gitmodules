@@ -46,3 +46,6 @@
 [submodule "plugins/opencode-agents"]
 	path = plugins/opencode-agents
 	url = https://github.com/vasilvestre/opencode-agents.git
+[submodule "plugins/opencode-skill-scope"]
+	path = plugins/opencode-skill-scope
+	url = https://github.com/vasilvestre/opencode-skill-scope.git

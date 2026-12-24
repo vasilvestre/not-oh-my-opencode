@@ -2,7 +2,7 @@
 
 ## OVERVIEW
 
-`@vasilvestre/opencode-harness` mounts fourteen `@vasilvestre/opencode-*` plugins behind one entry in `opencode.jsonc`, and registers the bundle's session instructions and skills from its own copy of `instructions/` and `skills/`.
+`@vasilvestre/opencode-harness` mounts fifteen `@vasilvestre/opencode-*` plugins behind one entry in `opencode.jsonc`, and registers the bundle's session instructions and skills from its own copy of `instructions/` and `skills/`.
 
 ## STRUCTURE
 
@@ -55,7 +55,7 @@ node update-deps.mjs
 - The default export is `{ id: 'vasilvestre.opencode-harness', setup(ctx) }`.
 - `opencode-background-resumer` is not mounted; OpenCode v2.4+ delivers background results natively and the package is deprecated.
 - `index.test.mjs` imports `registry` and `setupPlugins` directly, not the default export.
-- Mounted plugins: agent-presets, agents, awf, comment-checker, dream-memory, hashline-edit, lsp, lsp-suggest, mcp-lazy, plain-style, provider-tuning, shell-guard, todo-enforcer, tool-guard.
+- Mounted plugins: agent-presets, agents, awf, comment-checker, dream-memory, hashline-edit, lsp, lsp-suggest, mcp-lazy, plain-style, provider-tuning, shell-guard, skill-scope, todo-enforcer, tool-guard.
 - `instructions` is `true` or unset for the three default files, `false` to skip them, or an array of ids. `skills` is `true` or unset for all bundled skills, `false` to skip them, or an array of ids.
 - Instructions go through one `ctx.session.hook('context')` call, pushing one `{ type: 'text' }` part per file. Skills go through `ctx.skill.transform`, skipping ids that already exist so a skills.sh copy is never duplicated.
 - The `agents` registry entry mounts `@vasilvestre/opencode-agents`, which registers the Markdown agents and commands.
@@ -66,5 +66,5 @@ node update-deps.mjs
 - **Mounting a plugin twice.** Do not list a plugin both through the harness and as its own package; both copies run hooks.
 - **Shipping the bench or the bump script.** `bench/` and `update-deps.mjs` stay out of the npm package.
 - **Adding to `registry` without the dependency.** The test checks each registry key has a matching dependency.
-- **Trusting a stale count in code comments.** The comment says "eleven others"; there are 14 mounted plugins. The test asserts 14.
+- **Trusting a stale count in code comments.** The comment says "eleven others"; there are 15 mounted plugins. The test asserts 15.
 - **Shipping a copy of `instructions/` or `skills/` that differs from the root folders.** `node check.mjs` compares them byte for byte.

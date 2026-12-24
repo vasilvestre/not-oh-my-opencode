@@ -19,6 +19,7 @@ const EXPECTED = [
   'opencode-plain-style',
   'opencode-provider-tuning',
   'opencode-shell-guard',
+  'opencode-skill-scope',
   'opencode-todo-enforcer',
   'opencode-tool-guard',
 ]

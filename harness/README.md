@@ -1,6 +1,6 @@
 # @vasilvestre/opencode-harness
 
-One OpenCode v2 plugin that mounts the fourteen `vasilvestre/opencode-*` plugins and registers the bundled agents, commands, instructions and skills.
+One OpenCode v2 plugin that mounts the fifteen `vasilvestre/opencode-*` plugins and registers the bundled agents, commands, instructions and skills.
 Each plugin stays its own npm package and keeps its own release; the harness
 gives you one entry in `opencode.jsonc`, one place to configure options, and
 one list to disable what you do not want. Nothing is copied into your config
@@ -72,11 +72,22 @@ still load.
 | `lsp` | `@vasilvestre/opencode-lsp` | `command`, `timeoutMs`, `symfonyTimeoutMs`, `servers` |
 | `shell-guard` | `@vasilvestre/opencode-shell-guard` | none |
 | `mcp-lazy` | `@vasilvestre/opencode-mcp-lazy` | `defer` |
+| `skill-scope` | `@vasilvestre/opencode-skill-scope` | `skills` |
 | `awf` | `@vasilvestre/opencode-awf` | `enabled`, `dotsHome`, `stateDir`, `pack` |
 
 `awf` is optional in practice: it does nothing when no `awf` binary is on
 `PATH`. Disable it with `"disabled": ["awf"]` or set `plugins.awf.enabled` to
 `false`. Its own README lists the remaining options.
+
+`skill-scope` is experimental. It hides nothing until you write rules in
+`plugins.skill-scope.skills`, or install a skill that declares
+`workspace-contains`. The `/skill-scope` command suggests rules:
+
+```jsonc
+"plugins": {
+  "skill-scope": { "skills": { "golang-*": "go.mod", "pptx": "never" } }
+}
+```
 
 Every plugin accepts `log` through the shared kit. Setting `log` on the harness
 applies it to all of them unless a plugin entry sets its own.
