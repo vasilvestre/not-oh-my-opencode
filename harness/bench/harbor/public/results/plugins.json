@@ -346,5 +346,118 @@
    "The skills have names that announce their content, and each request mentions the house rules. A vague name, or a request without a hint, is not tested.",
    "One model only."
   ]
+ },
+ {
+  "plugin": "opencode-shell-guard",
+  "date": "2026-12-24",
+  "opencodeVersion": "2.6.3",
+  "question": "Does rewriting and refusing shell commands save anything? The plugin turns grep into rg, shortens outputs through rtk, and refuses sed -i and a file read through the shell.",
+  "tables": [
+   {
+    "title": "Five tasks that lean on the shell",
+    "note": "A rename over 25 files, an answer inside node_modules, a commit to find, three bugs under 300 tests, and a question over 18,000 log lines. Five trials per task, 25 per line. Each version ran next to its own trials without the plugin.",
+    "rows": [
+     {
+      "model": "muse-ember-1.1",
+      "case": "1.4.2 run",
+      "arm": "without the plugin",
+      "trials": 25,
+      "passes": 25,
+      "calls": 113,
+      "refused": 0,
+      "seconds": 14.5,
+      "cost": 0.00113
+     },
+     {
+      "model": "muse-ember-1.1",
+      "case": "1.4.2 run",
+      "arm": "1.4.2",
+      "trials": 25,
+      "passes": 25,
+      "calls": 91,
+      "refused": 14,
+      "seconds": 23.6,
+      "cost": 0.00196
+     },
+     {
+      "model": "muse-ember-1.1",
+      "case": "1.4.3 run",
+      "arm": "without the plugin",
+      "trials": 25,
+      "passes": 25,
+      "calls": 114,
+      "refused": 0,
+      "seconds": 16.5,
+      "cost": 0.00129
+     },
+     {
+      "model": "muse-ember-1.1",
+      "case": "1.4.3 run",
+      "arm": "1.4.3",
+      "trials": 25,
+      "passes": 25,
+      "calls": 93,
+      "refused": 0,
+      "seconds": 20.6,
+      "cost": 0.00171
+     },
+     {
+      "model": "deepseek-flash",
+      "case": "1.4.2 run",
+      "arm": "without the plugin",
+      "trials": 25,
+      "passes": 25,
+      "calls": 80,
+      "refused": 0,
+      "seconds": 9.2,
+      "cost": 0.00092
+     },
+     {
+      "model": "deepseek-flash",
+      "case": "1.4.2 run",
+      "arm": "1.4.2",
+      "trials": 25,
+      "passes": 25,
+      "calls": 109,
+      "refused": 19,
+      "seconds": 12.9,
+      "cost": 0.00115
+     },
+     {
+      "model": "deepseek-flash",
+      "case": "1.4.3 run",
+      "arm": "without the plugin",
+      "trials": 25,
+      "passes": 25,
+      "calls": 90,
+      "refused": 0,
+      "seconds": 10.2,
+      "cost": 0.00093
+     },
+     {
+      "model": "deepseek-flash",
+      "case": "1.4.3 run",
+      "arm": "1.4.3",
+      "trials": 25,
+      "passes": 25,
+      "calls": 84,
+      "refused": 0,
+      "seconds": 8.1,
+      "cost": 0.001
+     }
+    ],
+    "findings": [
+     "Every trial passes, with or without the plugin.",
+     "Compared task by task, 1.4.2 read 55% more tokens with muse-ember-1.1 and 38% more with deepseek-flash. It refused a whole chain or loop for one file read inside it.",
+     "With 1.4.3 the gap is -5% and -3%, within the noise. It refuses a read only when it is the whole command.",
+     "The bench also found a bug: 1.4.2 turned grep \"a\\|b\" into an rg search that finds nothing and reports no error. 1.4.3 keeps grep there."
+    ]
+   }
+  ],
+  "limits": [
+   "The plugin saves nothing measurable on these tasks. They are short: long sessions, and a model stuck on one command, are not tested.",
+   "The advice in the system prompt makes muse-ember-1.1 rename file by file instead of with one command, which costs more on that task.",
+   "The two versions ran in separate series."
+  ]
  }
 ]
