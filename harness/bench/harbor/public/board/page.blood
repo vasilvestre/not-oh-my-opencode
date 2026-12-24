@@ -12,9 +12,9 @@ fn shell(title: str, here: str, body: str) -> str {
     }
     let out = "<!doctype html>\n<html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'>"
     out.push("<title>${esc(title)} · harness benchmarks</title><meta name='description' content='Benchmarks of plain OpenCode against the harness, with 95% intervals.'>")
-    out.push("<link rel='icon' href='data:,'><script>try{var t=localStorage.getItem('theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script>")
+    out.push("<link rel='icon' type='image/svg+xml' href='../bob.svg'><script>try{var t=localStorage.getItem('theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script>")
     out.push("<link rel='stylesheet' href='style.css'></head><body><a class='skip' href='#main'>Skip to content</a>")
-    out.push("<header><a class='home' href='../'>not-oh-my-opencode</a><nav aria-label='Benchmark pages'>$nav</nav></header>")
+    out.push("<header><a class='home' href='../'><span class='hat'></span><span><small>Valentin Silvestre</small>not-oh-my-opencode</span></a><nav aria-label='Benchmark pages'>$nav</nav><nav class='site' aria-label='Site'><a href='../../projects'>Projects</a><a href='../../blog'>Blog</a><a href='$REPO'>GitHub</a></nav></header>")
     out.push("<main id='main'><h1>${esc(title)}</h1>$body</main>")
     if here == "awf.html" {
         out.push("<footer>Pull request bench: squash and rebase cases on a local GitHub. <a href='$REPO/tree/main/harness/bench/harbor/pr-bench'>Source</a></footer></body></html>\n")
