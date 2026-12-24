@@ -3,6 +3,7 @@
 namespace board
 
 @derive(std.Json)
+@std.Json(rename_all: "camelCase")
 pub struct PlugRow {
     model: str
     /// Empty when the row covers every case.
@@ -12,6 +13,8 @@ pub struct PlugRow {
     passes: Option<u64> = .None
     calls: Option<u64> = .None
     refused: Option<u64> = .None
+    /// Input tokens of the first request: the system prompt, the tools and the skill list.
+    first_request: Option<f64> = .None
     seconds: Option<f64> = .None
     cost: Option<f64> = .None
 }
@@ -65,19 +68,31 @@ fn plug_table(t: PlugTable) -> str {
         let g = plug_group(r)
         if !groups.any({ k => k == g }) { groups.push(g) }
     }
+    // A column no row fills is left out: not every plugin refuses calls or changes the prompt.
+    let has_calls = t.rows.any { r => r.calls is .Some(_) }
+    let has_first = t.rows.any { r => r.first_request is .Some(_) }
+    let calls_head = if has_calls { "<th scope='col' class='n'>Refused calls</th>" } else { "" }
+    let first_head = if has_first { "<th scope='col'>First request, median tokens</th>" } else { "" }
+    let span: u64 = 4
+    if has_calls { span = span + 1 }
+    if has_first { span = span + 1 }
     let out = "<h3>${esc(t.title)}</h3><p class='muted'>${esc(t.note)}</p>"
-    out.push("<div class='scroll' tabindex='0' role='region' aria-label='${esc(t.title)}'><table><thead><tr><th scope='col'>Variant</th><th scope='col' class='n'>Passed</th><th scope='col' class='n'>Refused calls</th><th scope='col'>Time per trial, median</th><th scope='col'>Cost per trial, median</th></tr></thead>")
+    out.push("<div class='scroll' tabindex='0' role='region' aria-label='${esc(t.title)}'><table><thead><tr><th scope='col'>Variant</th><th scope='col' class='n'>Passed</th>$calls_head$first_head<th scope='col'>Time per trial, median</th><th scope='col'>Cost per trial, median</th></tr></thead>")
     for g in groups {
         let rows = t.rows.filter { r => plug_group(r) == g }
         let took: Vec<Option<f64>> = []
         let paid: Vec<Option<f64>> = []
+        let sent: Vec<Option<f64>> = []
         for r in rows {
             took.push(r.seconds)
             paid.push(r.cost)
+            sent.push(r.first_request)
         }
-        out.push("<tbody><tr class='group'><th colspan='5' scope='rowgroup'>$g</th></tr>")
+        out.push("<tbody><tr class='group'><th colspan='$span' scope='rowgroup'>$g</th></tr>")
         for r in rows {
-            out.push("<tr><th scope='row'>${esc(r.arm)}</th><td class='n'>${of(r.passes, r.trials)}</td><td class='n'>${of(r.refused, r.calls)}</td>${bar(seconds(r.seconds), r.seconds, top(took))}${bar(plug_money(r.cost), r.cost, top(paid))}</tr>")
+            let calls = if has_calls { "<td class='n'>${of(r.refused, r.calls)}</td>" } else { "" }
+            let first = if has_first { bar(tokens(r.first_request), r.first_request, top(sent)) } else { "" }
+            out.push("<tr><th scope='row'>${esc(r.arm)}</th><td class='n'>${of(r.passes, r.trials)}</td>$calls$first${bar(seconds(r.seconds), r.seconds, top(took))}${bar(plug_money(r.cost), r.cost, top(paid))}</tr>")
         }
         out.push("</tbody>")
     }

@@ -236,6 +236,13 @@ test('the plugins page shows the counts, and a missing number as a dash', () => 
   assert.match(sitePages([])['plugins.html'], /No plugin measured yet/)
 })
 
+test('the plugins page leaves out a column that no row fills', () => {
+  const page = (row) => sitePages([], [], [plugin(row)])['plugins.html']
+  assert.ok(page().includes('Refused calls') && !page().includes('First request'))
+  const scope = page({ calls: null, refused: null, firstRequest: 11146 })
+  assert.ok(!scope.includes('Refused calls') && scope.includes('First request') && scope.includes('11k'))
+})
+
 test('the plugins page escapes values and refuses private ones', () => {
   assert.ok(sitePages([], [], [plugin({ arm: '<b>x' })])['plugins.html'].includes('&lt;b&gt;x'))
   assert.throws(() => sitePages([], [], [plugin({ arm: '/home/someone/x' })]), /would publish/)
