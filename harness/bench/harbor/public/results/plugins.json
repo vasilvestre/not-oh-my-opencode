@@ -402,6 +402,39 @@
       "cost": 0.00171
      },
      {
+      "model": "muse-ember-1.1",
+      "case": "1.4.4 run",
+      "arm": "without the plugin",
+      "trials": 25,
+      "passes": 25,
+      "calls": 99,
+      "refused": 0,
+      "seconds": 13.0,
+      "cost": 0.00149
+     },
+     {
+      "model": "muse-ember-1.1",
+      "case": "1.4.4 run",
+      "arm": "1.4.3",
+      "trials": 25,
+      "passes": 25,
+      "calls": 102,
+      "refused": 1,
+      "seconds": 20.6,
+      "cost": 0.00195
+     },
+     {
+      "model": "muse-ember-1.1",
+      "case": "1.4.4 run",
+      "arm": "1.4.4",
+      "trials": 25,
+      "passes": 25,
+      "calls": 101,
+      "refused": 0,
+      "seconds": 13.3,
+      "cost": 0.00113
+     },
+     {
       "model": "deepseek-flash",
       "case": "1.4.2 run",
       "arm": "without the plugin",
@@ -444,20 +477,55 @@
       "refused": 0,
       "seconds": 8.1,
       "cost": 0.001
+     },
+     {
+      "model": "deepseek-flash",
+      "case": "1.4.4 run",
+      "arm": "without the plugin",
+      "trials": 25,
+      "passes": 25,
+      "calls": 105,
+      "refused": 0,
+      "seconds": 8.6,
+      "cost": 0.00101
+     },
+     {
+      "model": "deepseek-flash",
+      "case": "1.4.4 run",
+      "arm": "1.4.3",
+      "trials": 25,
+      "passes": 25,
+      "calls": 90,
+      "refused": 2,
+      "seconds": 13.3,
+      "cost": 0.00165
+     },
+     {
+      "model": "deepseek-flash",
+      "case": "1.4.4 run",
+      "arm": "1.4.4",
+      "trials": 25,
+      "passes": 25,
+      "calls": 114,
+      "refused": 0,
+      "seconds": 10.7,
+      "cost": 0.00119
      }
     ],
     "findings": [
      "Every trial passes, with or without the plugin.",
      "Compared task by task, 1.4.2 read 55% more tokens with muse-ember-1.1 and 38% more with deepseek-flash. It refused a whole chain or loop for one file read inside it.",
-     "With 1.4.3 the gap is -5% and -3%, within the noise. It refuses a read only when it is the whole command.",
-     "The bench also found a bug: 1.4.2 turned grep \"a\\|b\" into an rg search that finds nothing and reports no error. 1.4.3 keeps grep there."
+     "1.4.3 refuses a read only when it is the whole command. Its cost depends on the series: +1% then +74% with deepseek-flash, when that model renamed the 25 files one by one.",
+     "1.4.4 tells the model to use one command for the same change in many files. It costs 28% less than 1.4.3 with muse-ember-1.1 and 37% less with deepseek-flash.",
+     "Against no plugin, 1.4.4 costs 20% less with muse-ember-1.1. With deepseek-flash the cost gap is within the noise, but it reads 13% more tokens.",
+     "The bench also found a bug: 1.4.2 turned grep \"a\\|b\" into an rg search that finds nothing and reports no error. Since 1.4.3 it keeps grep there."
     ]
    }
   ],
   "limits": [
-   "The plugin saves nothing measurable on these tasks. They are short: long sessions, and a model stuck on one command, are not tested.",
-   "The advice in the system prompt makes muse-ember-1.1 rename file by file instead of with one command, which costs more on that task.",
-   "The two versions ran in separate series."
+   "The tasks are short: long sessions, and a model stuck on one command, are not tested.",
+   "Most of the gain of 1.4.4 comes from one task, the rename over 25 files.",
+   "The percentages compare the tasks one by one. The medians in the table mix five different tasks, so they can disagree with them."
   ]
  }
 ]
