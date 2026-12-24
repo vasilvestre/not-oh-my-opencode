@@ -36,14 +36,14 @@ function fixture(t) {
   write(path.join(run, 'harness-0.3.9-s1', 'task-a__Y', 'agent', 'opencode-v2.txt'), LOG)
   return root
 }
-const ALIVE = ['node run.mjs tb21-hard main --run-id demo']
+const ALIVE = ['pearl run bench.json --tasks short --name demo']
 
 test('a run counts its trials, and only a live process makes it running', async (t) => {
   const root = fixture(t)
   const [run] = await listRuns(root, ALIVE)
   assert.deepEqual([run.state, run.done, run.total, run.active], ['running', 1, 4, 1])
-  assert.equal((await listRuns(root, ['node run.mjs --run-id demo-2']))[0].state, 'stopped')
-  assert.equal((await listRuns(root, ['tmux new-session -d node run.mjs x --run-id demo; echo']))[0].state, 'stopped')
+  assert.equal((await listRuns(root, ['pearl run bench.json --name demo-2']))[0].state, 'stopped')
+  assert.equal((await listRuns(root, ['tmux new-session -d pearl run bench.json --name demo; echo']))[0].state, 'stopped')
   assert.equal((await listRuns(root, ['/uv/bin/python /bin/harbor run -c a.json -o jobs/public/demo --job-name bare-s1']))[0].state, 'running')
   assert.equal((await listRuns(root, []))[0].active, 0)
 })

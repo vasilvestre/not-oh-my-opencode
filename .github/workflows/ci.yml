@@ -54,11 +54,10 @@ jobs:
       - name: Check bench control suites
         run: node harness/bench/harbor/sync-control.mjs --check
 
-      # Public suite jobs are generated from suites.json, and the report's
+      # The public suite file, and the report's
       # statistics are checked on synthetic trials.
       - name: Check public bench suites
         run: |
-          node harness/bench/harbor/public/make-jobs.mjs --check
           python3 harness/bench/harbor/pr-bench/scenario.py selftest
           node harness/bench/harbor/pr-bench/bench.mjs sync --check
           node harness/bench/harbor/public/selftest.mjs

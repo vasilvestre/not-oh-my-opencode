@@ -6,36 +6,35 @@ The local suites in `../suite/` use tasks written for this harness, and plain Op
 | --- | --- |
 | `bare` | OpenCode alone: no plugin, no skill, no mount |
 | `harness-<version>` | Every harness plugin and skill of that version, AWF disabled |
-| `harness-no-plain-style-<version>` | The `harness` arm without plain-style, its largest fixed prompt cost |
-| `harness-no-hint-<version>` | The `harness` arm without shell-guard's system prompt hint |
 
-`harness` against `bare` measures the plugins and skills. `harness-no-plain-style` against `harness` (`report.mjs --baseline harness`) prices plain-style, and `harness-no-hint` against `harness` shows whether shell-guard's hint prevents refused shell reads. `run.mjs --arms` picks the arms of a run. All arms use the same model, the same pinned OpenCode version (installed in the task's image) and the same permissions. OpenCode's `websearch` and `webfetch` tools are denied in every arm: in a headless run their approval request cannot be answered and ends the run in an error, and a search could find published solutions. Shell access to the network stays as the task allows.
+`harness` against `bare` measures the plugins and skills. To price one part of the harness, run the [factorial suite](#finding-the-lightest-harness-that-keeps-the-score). All arms use the same model, the same pinned OpenCode version (installed in the task's image) and the same permissions. OpenCode's `websearch` and `webfetch` tools are denied in every arm: in a headless run their approval request cannot be answered and ends the run in an error, and a search could find published solutions. Shell access to the network stays as the task allows.
 
 AWF stays off in every arm. It is a workflow runner, and no workflow of its packs fits these tasks. The [pull request bench](../pr-bench/README.md) measures it on work it has a workflow for. Records made before this change can still show a `harness-awf` arm, which forced each task through the `bench-task` workflow.
 
-## The runner
+## One file
 
-[pearl](https://github.com/vasilvestre/pearl) runs the trials. It reads the Harbor job files in `jobs/` and writes Harbor's result folders, so the reports read its runs and older Harbor runs alike. Put it on your `PATH`, or set `PEARL` to the binary. `run.json` records its version.
+[`bench.json`](bench.json) describes the whole bench, and [pearl](https://github.com/vasilvestre/pearl) runs it. The `base` is what every arm shares: model, OpenCode version, permissions, provider. Each arm says only what it changes. The task lists have names:
 
-Harbor is still needed to download the tasks (`harbor download <task> --cache`), and to run the local suites and the pull request bench: their tasks are folders of this repository, which pearl does not run.
+| List | Tasks | For |
+| --- | ---: | --- |
+| `short` | 10 | Cost, time, and a quick check after each change |
+| `full` | 22 | A pass-rate verdict |
+| `hard`, `easy` | 24, 26 | The pools the lists were picked from |
+
+```bash
+pearl run harness/bench/harbor/public/bench.json --tasks short --name my-run
+pearl view harness/bench/harbor/jobs/public
+```
+
+Run it from the repository root, with `LITELLM_API_KEY` set. You need pearl 0.1.0 or later on the `PATH`. Harbor is still needed to download the tasks (`harbor download terminal-bench/<task> --cache`), and to run the local suites and the pull request bench: their tasks are folders of this repository, which pearl does not run.
+
+pearl writes `run.json` in the run's folder: the model, the OpenCode version, the image IDs, and a hash of each arm's configuration. The same command resumes a stopped run, and pearl refuses when any of these changed. Trials lost to the provider or the machine run again. The queue goes sample by sample and task by task with the arms side by side, so a provider slowdown spreads over them. Two runs started side by side add up: give each its share with `--slots`.
 
 ## Harness versions
 
-Every arm but `bare` runs one version of the harness, and its name ends with that version: `harness-0.2.6`, `harness-no-hint-0.2.6`. The version is the one in `harness/package.json` (`@vasilvestre/opencode-harness`). `suites.json` lists the versions to compare under `harnessVersions`, oldest first:
+An arm's name ends with the harness version it runs, the one in `harness/package.json`: `harness-0.3.9`. Each version is a bench image, `opencode-harness-bench:<version>`, plus a copy of its skills in `../.skills/<version>/`, which pearl copies into the trial. `build.sh` labels the image with the harness version, the commit and a hash of everything it contains, tags it with the version and copies its skills. It refuses to reuse a version tag for a different content: bump the version in `harness/package.json` before benchmarking a change, or set `ALLOW_RETAG=1` to replace it on purpose.
 
-- `main` runs `bare`, then `harness` for every listed version, so an older and a newer harness compare inside one run, task by task. `report.mjs --baseline harness-0.2.5` puts the newer version against the older.
-- `smoke` and `ablation` run the newest version.
-
-Each version is a bench image, `opencode-harness-bench:<version>`, plus a copy of its skills in `../.skills/<version>/` (Harbor injects skills from a host path, so the copy keeps each version on its own skills). `build.sh` labels the image with the harness version, the commit and a hash of everything it contains, tags it with the version and copies its skills. It refuses to reuse a version tag for a different content: bump the version in `harness/package.json` before benchmarking a change, or set `ALLOW_RETAG=1` to replace it on purpose.
-
-`run.mjs` checks that every version's image and skills copy exist, and records each image's ID, commit and content hash in `run.json`. A resumed run refuses to continue on a changed image. The report prints the versions it covers, and the leaderboard shows the harness commit of each versioned arm.
-
-To adopt an image built before version tags, tag it and copy its skills:
-
-```bash
-docker tag opencode-harness-bench:local opencode-harness-bench:0.2.5
-harness/bench/harbor/snapshot-skills.sh opencode-harness-bench:0.2.5 0.2.5
-```
+To compare a new version, copy the harness arm in `bench.json` and change the version in its name, its `skills` and its mounts. Keep the older arm to compare both inside one run: `report.mjs --baseline harness-0.3.9`. A list in an arm replaces the list of the base, so an arm that mounts something repeats the `uv` mounts. The report prints each version's image, commit and content hash.
 
 ## Two pools
 
@@ -56,25 +55,22 @@ Each public task brings its own image. The harness arms mount the harness from t
 
 Every arm, `bare` included, also mounts `uv` and `uvx` 0.9.5 from `ghcr.io/astral-sh/uv`, so the tests find `uvx` even when its download fails. The agent sees them too.
 
-Harbor installs Node and OpenCode at the start of a trial: three minutes, 750 MB, and whatever package versions the mirrors serve that day. `ready-images.mjs` runs that same install once per task and keeps the image as `opencode-bench-ready/<task image>`; `ready-images.yaml` starts the trials from it. pearl uses that image when it holds the right OpenCode, so its runs and the last Harbor runs start from the same images. `run.mjs` builds the missing ones, and records the image IDs in `run.json`. Each takes 2 to 3 GB.
+Harbor installs Node and OpenCode at the start of a trial: three minutes, 750 MB, and whatever package versions the mirrors serve that day. pearl runs that same install once per task and starts every trial from the image it keeps.
 
-Do not mount Node and OpenCode instead: that also skips Harbor's `apt-get install npm`, which brings Python, gcc, make and git to images that lack them, and the tasks get harder. A prepared image has them: on the ten short tasks its packages, files and environment were compared with a real Harbor install. Do not rebuild the images between two runs you want to compare.
+The reference run started from images made before pearl, `opencode-bench-ready/<task image>`. `ready-images.yaml` keeps using them where they exist, so later runs compare with it: do not delete them. Elsewhere pearl makes its own. Do not mount Node and OpenCode instead: that skips an `apt-get install npm` which brings Python, gcc, make and git to images that lack them, and the tasks get harder.
 
 `litellm-hosts.yaml` gives each container two DNS servers, so one lost reply does not fail a download. The tests still download Python and their packages.
 
 ## The protocol
 
 1. **Build** the images: `./harness/bench/harbor/build.sh`.
-2. **Check** every task image, no model call: `./harness/bench/harbor/public/check-images.sh tb21`. Drop a failing task from the pool before going on.
-3. **Smoke** one task on every arm, to see the harness load: `node harness/bench/harbor/public/run.mjs tb21 smoke`. Read `agent/harness-metrics.jsonl` in the trials.
-4. **Calibrate** on plain OpenCode, 3 samples per pool task: `node harness/bench/harbor/public/run.mjs tb21 calibrate`.
-5. **Freeze** the subset: `node harness/bench/harbor/public/calibrate.mjs tb21-hard harness/bench/harbor/jobs/public/<run-id> --write`. The default `cost` mode keeps every task except those whose median input exceeds `--max-input` (4M tokens), and prints the main run's token budget. `--mode headroom` keeps only the tasks plain OpenCode passes sometimes, the only ones that can show a pass-rate gain; it needs at least 8 of them. Commit `suites.json` and `jobs/`. After that, leave the frozen list alone: a new list cannot be compared with earlier records.
-6. **Measure** the frozen subset on `bare` and `harness`, `samples` per task and arm (3 on `tb21-hard`): `node harness/bench/harbor/public/run.mjs tb21-hard main`.
+2. **Check** every task image, no model call: `./harness/bench/harbor/public/check-images.sh hard`. Drop a failing task from its list before going on.
+3. **Smoke** one task on every arm, to see the harness load: `pearl run harness/bench/harbor/public/bench.json --tasks sparql-university --samples 1 --name smoke`. Read `agent/harness-metrics.jsonl` in the trials.
+4. **Calibrate** on plain OpenCode, 3 samples per pool task: `pearl run harness/bench/harbor/public/bench.json --tasks hard --arms bare --samples 3 --name calibration`.
+5. **Freeze** the list: `node harness/bench/harbor/public/calibrate.mjs hard harness/bench/harbor/jobs/public/calibration`, then paste what it prints as `full` in `bench.json`. The default `cost` mode keeps every task except those whose median input exceeds `--max-input` (4M tokens), and prints the main run's token budget. `--mode headroom` keeps only the tasks plain OpenCode passes sometimes, the only ones that can show a pass-rate gain; it needs at least 8 of them. After that, leave the list alone: a new list cannot be compared with earlier records.
+6. **Measure**: `pearl run harness/bench/harbor/public/bench.json --tasks full --name <run-id>`, or `--tasks short`.
    To follow a run, start `pearl view harness/bench/harbor/jobs/public` and open <http://127.0.0.1:8791/>. It lists every run, Harbor's included, and shows each trial's outcome and transcript. It listens on 127.0.0.1 and is never published: a transcript shows whatever the agent printed. A run in progress gets no verdict: half a run says nothing about an arm. When it ends, `node harness/bench/harbor/public/live.mjs` serves its analysis at `http://127.0.0.1:8790/run/<run-id>/analysis`: it shows what `report.mjs` computes, and `effects.mjs` for a factorial run.
-6b. **Ablate** on the short frozen tasks listed under `ablation` in `suites.json`: `harness`, `harness-no-hint` and `harness-no-plain-style`, `ablationSamples` each: `node harness/bench/harbor/public/run.mjs tb21-hard ablation`, then `report.mjs … --baseline harness`. A fixed prompt difference shows with few trials on short tasks, so the ablation stays cheap.
 7. **Report**: `node harness/bench/harbor/public/report.mjs harness/bench/harbor/jobs/public/<run-id> --price in=<usd>,cache=<usd>,out=<usd> --record`. Commit `results/history.jsonl`, then `node harness/bench/harbor/public/leaderboard.mjs` shows every recorded run.
-
-The queue goes sample by sample and task by task, with the arms side by side, so a provider slowdown spreads over the arms. `--slots N` sets the trials at the same time, `concurrentTrials` by default. A run stopped halfway resumes with the same `--run-id`: scored trials are kept, provider and infrastructure failures run again. A run Harbor started cannot be resumed. `--print` shows the pearl command without running it.
 
 ## What the public suites can prove
 
@@ -110,20 +106,11 @@ The pages and the `leaderboard.mjs` tables are written in [Blood](https://github
 
 ## Another model
 
-`run.mjs … --model provider/model` runs any subset on another model than `suites.json`'s, for example a free one. The run keeps its own copy of each job under `<run-dir>/configs/`, with that model, and `run.json` records it. A resumed run keeps its model and refuses another. Reports and the leaderboard show the model, so each model forms its own series. A weaker model also leaves more room for the harness to raise the pass rate. Recalibrate first: the frozen list was picked for the default model.
-
-## Sharing the machine between runs
-
-Each run has its own `--slots`, and two runs started side by side add up: give each its share of what the machine can hold.
-
-```bash
-node harness/bench/harbor/public/run.mjs tb21-hard main --model litellm/muse-ember-1.1 --tasks ablation --slots 4 --run-id muse-038-short &
-node harness/bench/harbor/public/run.mjs tb21-hard main --model litellm/deepseek-flash --tasks ablation --slots 4 --run-id deepseek-038-short &
-```
+`--model provider/model` runs any list on another model than the one in `bench.json`, for example a free one. A resumed run refuses another model. Reports and the leaderboard show the model, so each model forms its own series. A weaker model also leaves more room for the harness to raise the pass rate. Recalibrate first: the frozen list was picked for the default model.
 
 ## Part of the tasks
 
-`run.mjs … --tasks ablation` runs a subset on the suite's 10 short tasks instead of the whole frozen list, and `--tasks a,b,c` on the tasks named. It costs a fraction of a full run and suits what converges with few tasks: cost and tokens per solve, agent time, a weak model. A pass-rate verdict needs the whole frozen list. `run.json` records the task set, a resumed run refuses another one, and reports file the run as its own series, for example `main (ablation)`, so the leaderboard never ranks it with full runs.
+`--tasks short` runs the 10 short tasks instead of the whole frozen list, and `--tasks a,b,c` the tasks named. It costs a fraction of a full run and suits what converges with few tasks: cost and tokens per solve, agent time, a weak model. A pass-rate verdict needs the whole frozen list. Reports file each list as its own series, so the leaderboard never ranks it with full runs. The short list shows there as `main (ablation)`, its first name.
 
 ## Finding the lightest harness that keeps the score
 
@@ -131,7 +118,7 @@ Two tools find which instructions, skills and plugins earn their place.
 
 **Skills loaded.** The report counts, per arm, which skills the agent loaded, in what share of trials, and how often those trials passed. A skill's description sits in every request (about 60 tokens); its body enters the context only when the agent loads it (up to several thousand tokens). A skill never loaded costs its description for nothing; one loaded often on tasks it does not help costs its whole body. It needs no extra run: it reads the trials already there.
 
-**The factorial subset.** Instructions cost their full text in every request, so the question there is whether to keep them. `factorial` runs 16 configurations of the newest harness version on the `ablation` tasks, each switching on or off seven parts in a 2^(7-3) fractional factorial design:
+**The factorial suite.** Instructions cost their full text in every request, so the question there is whether to keep them. `factorial.mjs` writes a suite of 16 configurations of the harness on the `short` tasks, each switching on or off seven parts in a 2^(7-3) fractional factorial design:
 
 | Switch | What it turns on or off |
 | --- | --- |
@@ -141,14 +128,15 @@ Two tools find which instructions, skills and plugins earn their place.
 | `skills` | the harness's skills |
 | `agents` | the agents plugin and its subagents |
 
-Each switch is on in 8 configurations and off in the other 8, with the other switches balanced across both halves, and no switch's effect is confounded with another switch or with a two-switch interaction (resolution IV). Sixteen runs thus measure all seven effects at once, where one-at-a-time ablation would need more runs for less precision. AWF stays off in every configuration, and Harbor injects no skill: the harness installs its own, so the factorial needs harness 0.3.0 or later.
+Each switch is on in 8 configurations and off in the other 8, with the other switches balanced across both halves, and no switch's effect is confounded with another switch or with a two-switch interaction (resolution IV). Sixteen runs thus measure all seven effects at once, where one-at-a-time ablation would need more runs for less precision. AWF stays off in every configuration, and no skills folder is injected: the harness installs its own, so the factorial needs harness 0.3.0 or later.
 
 ```bash
-node harness/bench/harbor/public/run.mjs tb21-hard factorial --run-id tb21-hard-factorial-1
-node harness/bench/harbor/public/effects.mjs harness/bench/harbor/jobs/public/tb21-hard-factorial-1 --price in=<usd>,cache=<usd>,out=<usd>
+node harness/bench/harbor/public/factorial.mjs > harness/bench/harbor/jobs/factorial.json
+pearl run harness/bench/harbor/jobs/factorial.json --name factorial-1
+node harness/bench/harbor/public/effects.mjs harness/bench/harbor/jobs/public/factorial-1 --price in=<usd>,cache=<usd>,out=<usd>
 ```
 
-`effects.mjs` reports, per switch, what turning it on adds to the first request, its ratio on input and cost per trial, and its change in pass rate, each with a 95% interval from resampling tasks, then trials. A switch that costs more with no score gain is a candidate to drop. Costs show with these sizes; only large score effects do, so check the lighter configuration on the frozen list with `main` before adopting it. `factorialSamples` in `suites.json` sets the samples per configuration (2 by default); with 10 short tasks that is 320 trials, about 100M tokens.
+`effects.mjs` reports, per switch, what turning it on adds to the first request, its ratio on input and cost per trial, and its change in pass rate, each with a 95% interval from resampling tasks, then trials. A switch that costs more with no score gain is a candidate to drop. Costs show with these sizes; only large score effects do, so check the lighter configuration on the frozen list with `--tasks full` before adopting it. It runs 2 samples per configuration; with 10 short tasks that is 320 trials, about 100M tokens.
 
 ## Sizes that can show a difference
 
@@ -156,20 +144,17 @@ With 15 frozen tasks and 5 samples per arm, each arm has 75 trials. A pass-rate 
 
 ## Keeping it current
 
-- `make-jobs.mjs` generates every job from `suites.json`; CI fails if a job file drifts.
-- `selftest.mjs` checks the parser and the statistics on synthetic trials; CI runs it.
-- Rerun `main` after a harness change, and `--record` the report. `results/history.jsonl` keeps each record with its commit, model and OpenCode version, so a regression shows against the previous line.
+- `selftest.mjs` checks `bench.json`, the parser and the statistics on synthetic trials; CI runs it.
+- Rerun the same list after a harness change, and `--record` the report. `results/history.jsonl` keeps each record with its commit, model and OpenCode version, so a regression shows against the previous line.
 - Changing the model or the OpenCode version starts a new series: compare records only when both match.
 
 ## Files
 
 | File | Purpose |
 | --- | --- |
-| `suites.json` | Model, OpenCode version, dataset pin, task pool, images, frozen subset, sample counts |
-| `make-jobs.mjs` | Writes `jobs/*.json` for smoke (every arm on the newest version), calibrate (`bare`), main (`bare`, then `harness` per version) and ablation; `--check` fails on drift |
-| `jobs/` | Generated Harbor job files, one per suite, subset and arm |
+| `bench.json` | Model, OpenCode version, arms, task lists, samples and slots, read by pearl |
+| `factorial.mjs` | Writes the 16-arm factorial suite from `bench.json` |
 | `check-images.sh` | Checks the bundle mount and its tools in every task image, no model call |
-| `run.mjs` | Runs a subset with interleaved arms |
 | `calibrate.mjs` | Picks the frozen subset from a calibration run |
 | `report.mjs` | Scoreboard, verdict, cost drivers, skills loaded, plugin activity; `--record` appends to the history |
 | `effects.mjs` | Each harness switch's effect from a factorial run |
@@ -177,8 +162,8 @@ With 15 frozen tasks and 5 samples per arm, each arm has 75 trials. A pass-rate 
 | `board.mjs` | Reads the history, attaches the verdicts, calls `board.wasm`; used by `leaderboard.mjs` and `site/build.mjs` |
 | `board/` | Blood sources, `board.wasm`, and the pages' script and style |
 | `board.test.mjs` | Checks the tables and pages on synthetic records |
-| `live.mjs` | Local pages that follow the runs of this machine |
-| `ready-images.mjs`, `Dockerfile.ready`, `ready-images.yaml` | Task images with the agent already installed |
+| `live.mjs` | Local pages for pull request runs, and the analysis of an ended run |
+| `ready-images.yaml` | Starts the trials from the reference run's images where they exist |
 | `live.test.mjs` | Checks the live pages on a synthetic run |
 | `lib.mjs` | Trial parsing and statistics |
 | `selftest.mjs` | Checks the tooling on synthetic trials |

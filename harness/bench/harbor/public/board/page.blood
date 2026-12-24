@@ -27,7 +27,7 @@ fn shell(title: str, here: str, body: str) -> str {
 
 fn empty_state() -> str {
     let out = "<section class='empty'><h2>No run recorded yet</h2><p>This page reads <code>$TOOLS/results/history.jsonl</code>, which holds no record. Run a subset, then record its report:</p>"
-    out.push("<pre tabindex='0'><code>node $TOOLS/run.mjs tb21-hard main --run-id my-run\nnode $TOOLS/report.mjs harness/bench/harbor/jobs/public/my-run --price in=&lt;usd&gt;,cache=&lt;usd&gt;,out=&lt;usd&gt; --record\nnode site/build.mjs</code></pre></section>")
+    out.push("<pre tabindex='0'><code>pearl run $TOOLS/bench.json --tasks short --name my-run\nnode $TOOLS/report.mjs harness/bench/harbor/jobs/public/my-run --price in=&lt;usd&gt;,cache=&lt;usd&gt;,out=&lt;usd&gt; --record\nnode site/build.mjs</code></pre></section>")
     out
 }
 
@@ -433,12 +433,16 @@ fn fixed_prompt(r: Rec, rows: Vec<Row>) -> str {
 fn reproduce(r: Rec) -> str {
     let subset = r.subset.clone() ?? "?"
     let bare_subset = (subset.split(" ("))[0].clone()
-    let run = "node $TOOLS/run.mjs ${r.suite.clone() ?? "?"} $bare_subset --model ${r.model.clone() ?? "?"}"
+    let run = if bare_subset == "factorial" { "node $TOOLS/factorial.mjs > factorial.json\npearl run factorial.json" } else { "pearl run $TOOLS/bench.json" }
+    run.push(" --model ${r.model.clone() ?? "?"}")
     let list: Vec<str> = []
     if r.task_set is .Some(set) {
         list = set.tasks.clone() ?? []
-        run.push(" --tasks ${if set.name == .Some("ablation") { "ablation" } else { std.text.join(list, ",") }}")
-    }
+        run.push(" --tasks ${if set.name == .Some("ablation") { "short" } else { std.text.join(list, ",") }}")
+    } else if bare_subset == "calibrate" {
+        run.push(" --tasks ${if r.suite == .Some("tb21") { "easy" } else { "hard" }} --arms bare")
+    } else if bare_subset != "factorial" { run.push(" --tasks full") }
+    run.push(" --name <run-id>")
     let report = "node $TOOLS/report.mjs harness/bench/harbor/jobs/public/<run-id> --baseline ${r.baseline.clone() ?? "bare"}"
     if r.margin is .Some(m) { report.push(" --margin ${fixed(m * 100.0, 0)}") }
     let price = DASH.clone()

@@ -43,6 +43,7 @@ A showcase of OpenCode v2 bricks: 12 agents, 6 commands, 4 instruction files, 10
 | Run or extend the benchmark | `harness/bench/README.md` | Tasks in `tasks/`, fixtures in `fixtures/` |
 | Compare a request with and without AWF | `harness/bench/harbor/pr-bench/README.md` | Local GitHub, squash and rebase scenarios |
 | Build or run the Harbor suites | `harness/bench/harbor/README.md` | Docker image, generated `*-noawf` suites, public tooling |
+| Change the public bench | `harness/bench/harbor/public/bench.json` | Model, arms, task lists; read by pearl |
 | Change the benchmark pages | `harness/bench/harbor/public/board/` | Blood sources; rebuild `board.wasm` with `build.sh` |
 | Follow a public benchmark run | `pearl view harness/bench/harbor/jobs/public` | Local pages on 127.0.0.1:8791 |
 | Follow a pull request run, read an analysis | `harness/bench/harbor/public/live.mjs` | Local pages on 127.0.0.1:8790 |
@@ -59,7 +60,7 @@ A showcase of OpenCode v2 bricks: 12 agents, 6 commands, 4 instruction files, 10
 - Use the OpenCode v2 tool name `subagent`. `check.mjs` rejects `task(`, `action: task`, `task_id`, `subagent_type`, `run_in_background` and `background_output`.
 - Tests use `node:test` and `node:assert/strict`, one flat `test(...)` per behavior, in `*.test.mjs` beside the module. CI runs a plugin test only when its `package.json` has a `test` script.
 - `README.md` counts and plugin tables belong to `showcase.mjs`. Run it after adding, removing or renaming a brick.
-- `run.mjs` runs the public suites with [pearl](https://github.com/vasilvestre/pearl), which must be on the `PATH`. Harbor still downloads the tasks and runs the local suites and the pull request bench.
+- [pearl](https://github.com/vasilvestre/pearl) runs the public suites from one file, `harness/bench/harbor/public/bench.json`: `pearl run harness/bench/harbor/public/bench.json --tasks short --name <run-id>`. Harbor still downloads the tasks and runs the local suites and the pull request bench.
 - When you start a public run, also start `pearl view harness/bench/harbor/jobs/public` in the background, unless it already answers on port 8791. Then give the user `http://127.0.0.1:8791/<run-id>`. For a pull request run, start `node harness/bench/harbor/public/live.mjs` and give `http://127.0.0.1:8790/run/<run-id>`.
 - The submodules keep their own `AGENTS.md`. Read the one in `plugins/<name>/` before changing a plugin.
 
@@ -69,7 +70,7 @@ A showcase of OpenCode v2 bricks: 12 agents, 6 commands, 4 instruction files, 10
 - **A catch-all `deny` in an agent file.** An agent states what it forbids, never "everything except this list". The catch-all silently blocks every tool added later: `skill`, `question`, `todowrite`, the MCP servers, the delegation tool.
 - **An installer that rewrites the config.** `install.mjs` links the submodules into the config directory, or copies the agents and commands there with `--files`, and prints the lines to add. It never edits `opencode.jsonc`, and it overwrites one of your files only after you say yes or pass `--force`.
 - **A deprecated `task`-era name in an agent prompt.** OpenCode v2 names the tool `subagent`; the old names break delegation, and `check.mjs` fails on them.
-- **Hand-editing a generated file.** Edit `harness/bench/harbor/suite/tasks-*` and run `sync-control.mjs`; edit `harness/bench/harbor/public/suites.json` and run `make-jobs.mjs`. CI fails on drift.
+- **Hand-editing a generated file.** Edit `harness/bench/harbor/suite/tasks-*` and run `sync-control.mjs`. CI fails on drift.
 - **Moving plugin code into this repository.** Each plugin keeps its own repository, its own history, and its own npm release.
 - **A personal path or a secret in a published file.** `check.mjs` fails on `/home/<user>`, bearer tokens, API keys and private keys in `agents/`, `commands/`, `instructions/` and every file under `skills/`. It also requires an agent `description` and a skill `name` that equals its folder.
 - **Deleting the "What this does not replace" section of the README** to make the project look complete.
@@ -84,7 +85,6 @@ node showcase.mjs               # sync README counts and plugin tables
 (cd harness && npm install && npm test)
 node harness/bench/selftest.mjs
 node harness/bench/harbor/sync-control.mjs --check
-node harness/bench/harbor/public/make-jobs.mjs --check
 node harness/bench/harbor/public/selftest.mjs
 node --test harness/bench/harbor/public/board.test.mjs
 node --test harness/bench/harbor/public/live.test.mjs

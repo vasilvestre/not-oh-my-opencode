@@ -17,7 +17,7 @@ import http from 'node:http'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { livePage } from './board.mjs'
-import { groupBy, mean, parsePrice, parseTrial, quantile, trialCost } from './lib.mjs'
+import { groupBy, mean, parsePrice, parseTrial, quantile, readManifest, trialCost } from './lib.mjs'
 
 const HERE = path.dirname(new URL(import.meta.url).pathname)
 // The public suites and the pull request bench.
@@ -56,11 +56,11 @@ async function processes() {
 }
 // Only the runner itself counts: a shell or a tmux session left open keeps the
 // same words in its own command line.
-const RUNNER = /^\S*node(\s+-\S+)*\s+\S*(run\.mjs|bench\.mjs\s+run)\s|^\S*python\S*\s+\S*harbor\s+run\s/
+const RUNNER = /^\S*node(\s+-\S+)*\s+\S*(run\.mjs|bench\.mjs\s+run)\s|^\S*python\S*\s+\S*harbor\s+run\s|^\S*pearl\s+run\s/
 const isAlive = (name, lines) => lines.some((line) => RUNNER.test(line) && line.split(/[\s/]+/).includes(name))
 
 function readRun(root, name, lines) {
-  const manifest = readJson(path.join(root, name, 'run.json'))
+  const manifest = readManifest(path.join(root, name))
   if (!manifest) return null
   const jobs = dirs(path.join(root, name))
     .map((job) => ({ job, result: readJson(path.join(root, name, job, 'result.json')) }))
@@ -71,7 +71,7 @@ function readRun(root, name, lines) {
   // pearl writes no result per job: its trials are counted from their folders.
   const trials = jobs.length ? [] : dirs(path.join(root, name)).filter((job) => /-s\d+$/.test(job)).flatMap((job) => dirs(path.join(root, name, job)).filter((t) => t.includes('__')).map((t) => path.join(root, name, job, t)))
   const ended = trials.filter((dir) => fs.existsSync(path.join(dir, 'result.json'))).length
-  const perJob = manifest.taskSet?.tasks?.length ?? scenarios?.length ?? (Object.keys(manifest.taskImages ?? {}).length || Math.max(0, ...jobs.map((j) => j.result.n_total_trials ?? 0)))
+  const perJob = manifest.taskSet?.tasks?.length ?? scenarios?.length ?? manifest.tasks?.length ?? Math.max(0, ...jobs.map((j) => j.result.n_total_trials ?? 0))
   const alive = isAlive(name, lines)
   const active = alive ? sum('n_running_trials') + trials.length - ended : 0
   const plan = scenarios
@@ -266,7 +266,7 @@ export async function render(pathname, { root: roots = JOBS, lines, prices = {} 
     return livePage({ view: 'trial', runs: [run], trials: [{ ...trial, context: trial.context ?? context }], events: list.slice(-EVENTS).reverse(), note })
   }
 
-  const planned = run.manifest.taskSet?.tasks ?? run.manifest.scenarios ?? []
+  const planned = run.manifest.taskSet?.tasks ?? run.manifest.tasks ?? run.manifest.scenarios ?? []
   const trials = dirs(path.join(root, name)).flatMap((j) =>
     dirs(path.join(root, name, j)).filter((t) => t.includes('__')).map((t) => readTrial(root, run, j, t, prices)),
   )

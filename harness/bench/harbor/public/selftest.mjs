@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { findTrials, nonInferiority, pairedBootstrap, parseTrial, passDelta, tokensPerPassRatio, wilson } from './lib.mjs'
+import { findTrials, nonInferiority, pairedBootstrap, parseTrial, passDelta, readManifest, tokensPerPassRatio, wilson } from './lib.mjs'
 
 const HERE = path.dirname(new URL(import.meta.url).pathname)
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'public-selftest-'))
@@ -196,24 +196,48 @@ assert.equal(nonInferiority({ point: -0.3, low: -0.4, high: -0.2 }, 0.1), 'worse
 assert.equal(nonInferiority({ point: -0.05, low: -0.2, high: 0.1 }, 0.1), 'inconclusive')
 assert.equal(nonInferiority(null, 0.1), 'no data')
 
-// calibrate.mjs on the bare trials, against a throwaway suites.json.
-const suites = path.join(root, 'suites.json')
-const writeSuites = () =>
-  fs.writeFileSync(suites, JSON.stringify({ suites: { s: { pool: ['a', 'b', 'c'], calibrationSamples: 2, samples: 5, frozen: [] } } }))
-const calibrate = (...extra) =>
-  execFileSync(process.execPath, [path.join(HERE, 'calibrate.mjs'), 's', root, ...extra], {
-    encoding: 'utf8',
-    env: { ...process.env, PUBLIC_SUITES: suites },
-  })
-writeSuites()
-calibrate('--write')
-assert.deepEqual(JSON.parse(fs.readFileSync(suites, 'utf8')).suites.s.frozen, ['a', 'b', 'c'], 'cost mode keeps every task')
-writeSuites()
-calibrate('--mode', 'headroom', '--write')
-assert.deepEqual(JSON.parse(fs.readFileSync(suites, 'utf8')).suites.s.frozen, ['a'], 'headroom mode keeps tasks passed sometimes')
-writeSuites()
-calibrate('--max-input', '500', '--write')
-assert.deepEqual(JSON.parse(fs.readFileSync(suites, 'utf8')).suites.s.frozen, [], 'the token cap drops costly tasks')
+// calibrate.mjs on the bare trials, against a throwaway bench.json.
+const benchFile = path.join(root, 'bench.json')
+fs.writeFileSync(benchFile, JSON.stringify({ tasks: { hard: ['t/a', 't/b', 't/c'] }, samples: 5 }))
+const calibrate = (...extra) => {
+  const out = execFileSync(process.execPath, [path.join(HERE, 'calibrate.mjs'), 'hard', root, ...extra], { encoding: 'utf8', env: { ...process.env, PUBLIC_BENCH: benchFile } })
+  return JSON.parse(out.slice(out.indexOf('"full": ') + 8))
+}
+assert.deepEqual(calibrate(), ['t/a', 't/b', 't/c'], 'cost mode keeps every task')
+assert.deepEqual(calibrate('--mode', 'headroom'), ['t/a'], 'headroom mode keeps tasks passed sometimes')
+assert.deepEqual(calibrate('--max-input', '500'), [], 'the token cap drops costly tasks')
+
+// bench.json: a list replaces a list, so a harness arm must repeat the mounts
+// of the base, and the short list stays inside the full one.
+const bench = JSON.parse(fs.readFileSync(path.join(HERE, 'bench.json'), 'utf8'))
+for (const [arm, { environment }] of Object.entries(bench.arms)) {
+  if (!environment) continue
+  const mounts = environment.mounts.map((m) => JSON.stringify(m))
+  for (const m of bench.base.environment.mounts) assert.ok(mounts.includes(JSON.stringify(m)), `${arm} lacks the base mount ${m.target}`)
+}
+for (const task of bench.tasks.short) assert.ok(bench.tasks.full.includes(task), `${task} is short but not full`)
+for (const task of bench.tasks.full) assert.ok(bench.tasks.hard.includes(task), `${task} is not in the hard pool`)
+
+// pearl's own run.json, read into the same series as the earlier records.
+const pearlRun = path.join(root, 'pearl-run')
+fs.mkdirSync(pearlRun)
+const writePearl = (tasks, arm = 'bare') =>
+  fs.writeFileSync(
+    path.join(pearlRun, 'run.json'),
+    JSON.stringify({ pearl: '0.1.0', started_at: 'x', finished_at: null, samples: 2, arms: { [arm]: { model: 'm', opencode: '2.6.3', images: { 'opencode-harness-bench:9.9.9': 'sha256:0123456789abcdef' }, tasks: Object.fromEntries(tasks.map((t) => [t.replace(/^.*\//, ''), 'sha256:1'])) } } }),
+  )
+const series = (...from) => {
+  writePearl(...from)
+  const m = readManifest(pearlRun)
+  return [m.suite, m.subset, m.taskSet?.name ?? null]
+}
+assert.deepEqual(series(bench.tasks.short), ['tb21-hard', 'main', 'ablation'])
+assert.deepEqual(series(bench.tasks.full), ['tb21-hard', 'main', null])
+assert.deepEqual(series(bench.tasks.short, 'factorial-9.9.9-c01'), ['tb21-hard', 'factorial', null])
+assert.deepEqual(series(bench.tasks.short.slice(0, 2)), ['tb21-hard', 'main', 'custom-2'])
+const read = readManifest(pearlRun)
+assert.deepEqual([read.runId, read.model, read.harness['9.9.9'].id, read.plan.length], ['pearl-run', 'm', '0123456789ab', 2])
+fs.rmSync(pearlRun, { recursive: true })
 
 const json = JSON.parse(execFileSync(process.execPath, [path.join(HERE, 'report.mjs'), root, '--json', '--price', 'in=1,cache=0.1,out=2'], { encoding: 'utf8' }))
 assert.equal(json.baseline, 'bare')
@@ -304,6 +328,12 @@ const effectsMd = execFileSync(process.execPath, [path.join(HERE, 'effects.mjs')
 assert.match(effectsMd, /\| plain \| \+0 \| 1\.50× \(1\.50–1\.50\) \|/)
 assert.ok(fs.existsSync(path.join(fact, 'factors.json')))
 fs.rmSync(fact, { recursive: true, force: true })
+
+// The factorial suite: 16 arms, each switch on in half of them.
+const suite = JSON.parse(execFileSync(process.execPath, [path.join(HERE, 'factorial.mjs')], { encoding: 'utf8' }))
+const rows = Object.values(suite.arms).map((a) => JSON.parse(a.agents[0].env.BENCH_FACTORS))
+assert.equal(new Set(rows.map((r) => JSON.stringify(r))).size, 16)
+for (const n of names) assert.equal(rows.filter((r) => r[n]).length, 8, `${n} is on in half the arms`)
 
 if (!process.env.KEEP) fs.rmSync(root, { recursive: true, force: true })
 else console.log(root)
