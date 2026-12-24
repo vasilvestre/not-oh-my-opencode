@@ -21,6 +21,10 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.local.outputs.version }}
+      published: ${{ steps.local.outputs.version != steps.published.outputs.version }}
+      sha: ${{ steps.local.outputs.sha }}
     defaults:
       run:
         working-directory: harness
@@ -52,7 +56,10 @@ jobs:
 
       - name: Read the version
         id: local
-        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+          # The scheduled bump adds a commit, so this may not be the commit that started the run.
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Read the published version
         id: published
@@ -76,3 +83,19 @@ jobs:
       - name: Publish
         if: steps.local.outputs.version != steps.published.outputs.version
         run: npm publish --provenance --access public
+
+  # Apart from the publish job, so that no dependency's install script runs with a token that can write.
+  tag:
+    needs: publish
+    if: needs.publish.outputs.published == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Tag the version and create its GitHub release
+        run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$TARGET" --generate-notes --title "$TITLE"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: harness-v${{ needs.publish.outputs.version }}
+          TARGET: ${{ needs.publish.outputs.sha }}
+          TITLE: opencode-harness ${{ needs.publish.outputs.version }}

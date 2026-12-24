@@ -126,7 +126,7 @@ There is no `package.json` at the root. CI runs `check.mjs`, every plugin test, 
 
 ## Release
 
-The root repository publishes nothing itself. Each plugin publishes from its own CI, in `vasilvestre/<folder>`, when its `package.json` version is bumped; `plugins/README.md` lists every package. The harness publishes from `harness-release.yml`. Every Monday that workflow runs `harness/update-deps.mjs`, bumps the patch version and publishes it.
+The root repository publishes nothing itself. Each plugin publishes from its own CI, in `vasilvestre/<folder>`, when its `package.json` version is bumped; `plugins/README.md` lists every package. The harness publishes from `harness-release.yml`. Every Monday that workflow runs `harness/update-deps.mjs`, bumps the patch version and publishes it. After a publish, each workflow tags the commit and creates a GitHub release: `vX.Y.Z` in a plugin, `harness-vX.Y.Z` here.
 
 The user granted standing autonomy on 2026-11-01: push, tag, build, and release without asking each time. Keep these rules:
 
