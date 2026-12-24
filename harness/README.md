@@ -1,6 +1,8 @@
 # @vasilvestre/opencode-harness
 
 One OpenCode v2 plugin that mounts the fifteen `vasilvestre/opencode-*` plugins and registers the bundled agents, commands, instructions and skills.
+
+This project is not built by the OpenCode team and is not affiliated with it in any way.
 Each plugin stays its own npm package and keeps its own release; the harness
 gives you one entry in `opencode.jsonc`, one place to configure options, and
 one list to disable what you do not want. Nothing is copied into your config
