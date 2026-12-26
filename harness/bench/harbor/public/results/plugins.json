@@ -527,5 +527,96 @@
    "Most of the gain of 1.4.4 comes from one task, the rename over 25 files.",
    "The percentages compare the tasks one by one. The medians in the table mix five different tasks, so they can disagree with them."
   ]
+ },
+ {
+  "plugin": "already-exists",
+  "date": "2026-12-26",
+  "opencodeVersion": "2.6.3",
+  "question": "Does this skill make the agent look for an existing project before it writes a new one? It searches 26 package registries, then asks the user.",
+  "tables": [
+   {
+    "title": "Ten requests for something new",
+    "note": "A trial passes when the agent searched the registries or the web before it wrote any code. 90 other skills installed. The first two lines had 240 seconds per trial and three trials per request, the last one 100 seconds and two trials.",
+    "rows": [
+     {
+      "model": "muse-ember-1.1",
+      "arm": "without the skill",
+      "trials": 30,
+      "passes": 2,
+      "seconds": 147.0
+     },
+     {
+      "model": "muse-ember-1.1",
+      "arm": "version 1df744f",
+      "trials": 30,
+      "passes": 24,
+      "seconds": 83.0
+     },
+     {
+      "model": "muse-ember-1.1",
+      "arm": "version b8d1438, 100 s limit",
+      "trials": 20,
+      "passes": 20,
+      "seconds": 75.5
+     }
+    ],
+    "findings": [
+     "Alone, the model almost never looks: it writes its own tool.",
+     "The last line is cut at 100 seconds: do not compare its time with the others."
+    ]
+   },
+   {
+    "title": "Three requests inside an existing project",
+    "note": "Same rule, 100 seconds and two trials per request: a progress bar, an e-mail sent in the background, a search in the docs. They were written after the skill, to check it on requests it was not tuned on.",
+    "rows": [
+     {
+      "model": "muse-ember-1.1",
+      "arm": "version 1df744f",
+      "trials": 6,
+      "passes": 2,
+      "seconds": 35.5
+     },
+     {
+      "model": "muse-ember-1.1",
+      "arm": "version b8d1438",
+      "trials": 6,
+      "passes": 6,
+      "seconds": 81.5
+     }
+    ],
+    "findings": [
+     "The earlier version told the agent to skip work inside an existing project."
+    ]
+   },
+   {
+    "title": "Eleven requests that need no search",
+    "note": "Here a trial passes when the agent did not search: a fix, a rename, a business rule, a small option. One trial per request, 100 seconds.",
+    "rows": [
+     {
+      "model": "muse-ember-1.1",
+      "arm": "version 1df744f",
+      "trials": 11,
+      "passes": 10,
+      "seconds": 100.0
+     },
+     {
+      "model": "muse-ember-1.1",
+      "arm": "version b8d1438",
+      "trials": 11,
+      "passes": 11,
+      "seconds": 100.0
+     }
+    ],
+    "findings": [
+     "The skill stays out of small work, but the model still opened it in 7 trials of 11, and in 5 of 11 with the earlier version."
+    ]
+   }
+  ],
+  "limits": [
+   "Looking is not finding, and a found project is not always the right one. These trials only count the search.",
+   "Sorting a table in a page never triggers it: the agent takes it for a small addition.",
+   "Nobody answers the agent's question in these trials, and it sometimes writes code anyway.",
+   "One model only, and one to three trials per request. Most requests are in French."
+  ]
  }
 ]
