@@ -30,17 +30,17 @@ edits that file for you.
 | `opencode-plain-style` | `@vasilvestre/opencode-plain-style` | 1.3.3 | Injects a plain-language rulebook into every system prompt |
 | `opencode-dream-memory` | `@vasilvestre/opencode-dream-memory` | 0.6.1 | Injects memory that survives compaction |
 | `opencode-comment-checker` | `@vasilvestre/opencode-comment-checker` | 1.0.3 | Flags comments that add nothing after an edit |
-| `opencode-hashline-edit` | `@vasilvestre/opencode-hashline-edit` | 1.5.0 | `LINE#ID` anchors that reject stale edits |
+| `opencode-hashline-edit` | `@vasilvestre/opencode-hashline-edit` | 1.5.1 | `LINE#ID` anchors that reject stale edits |
 | `opencode-tool-guard` | `@vasilvestre/opencode-tool-guard` | 1.0.3 | Escalates a dangerous shell command from allow to ask |
 | `opencode-todo-enforcer` | `@vasilvestre/opencode-todo-enforcer` | 1.1.1 | Resumes an idle session while its todos are open |
 | `opencode-background-resumer` | `@vasilvestre/opencode-background-resumer` | 0.1.3 | Legacy background-subagent resumer, deprecated on OpenCode v2.4+ |
 | `opencode-provider-tuning` | `@vasilvestre/opencode-provider-tuning` | 0.1.3 | Retry backoff, auxiliary token cap, local titles |
 | `opencode-agent-presets` | `@vasilvestre/opencode-agent-presets` | 0.1.3 | Per-agent model presets from one JSON file, switched with `/preset` |
 | `opencode-lsp-suggest` | `@vasilvestre/opencode-lsp-suggest` | 0.2.2 | Suggests installing a missing language server, quiet when OpenCode runs one |
-| `opencode-lsp` | `@vasilvestre/opencode-lsp` | 0.4.2 | PHP, Python, Rust, Go and TypeScript diagnostics, plus PHP definition, references, hover and Twig, from real language servers |
+| `opencode-lsp` | `@vasilvestre/opencode-lsp` | 0.4.3 | PHP, Python, Rust, Go and TypeScript diagnostics, plus PHP definition, references, hover and Twig, from real language servers |
 | `opencode-shell-guard` | `@vasilvestre/opencode-shell-guard` | 1.4.4 | Rewrites `grep` to `rg`, refuses `sed -i` and a plain shell read, moves `cd` to the cwd, stops a repeated command |
-| `opencode-mcp-lazy` | `@vasilvestre/opencode-mcp-lazy` | 1.0.7 | Keeps heavy MCP servers disconnected until the model asks for one |
-| `opencode-awf` | `@vasilvestre/opencode-awf` | 0.2.9 | Runs installed AWF workflows in a dedicated worker subagent, generates skills from them and records uncaught work as proposals |
+| `opencode-mcp-lazy` | `@vasilvestre/opencode-mcp-lazy` | 1.0.8 | Keeps heavy MCP servers disconnected until the model asks for one |
+| `opencode-awf` | `@vasilvestre/opencode-awf` | 0.2.10 | Runs installed AWF workflows in a dedicated worker subagent, generates skills from them and records uncaught work as proposals |
 | `opencode-agents` | `@vasilvestre/opencode-agents` | 0.2.0 | OpenCode v2 plugin that registers a set of Markdown agents and slash commands without the harness |
 | `opencode-skill-scope` | `@vasilvestre/opencode-skill-scope` | 0.2.0 | Shows the model only the skills that fit the current project in OpenCode v2 |
 
